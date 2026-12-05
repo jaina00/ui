@@ -1,0 +1,273 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import type { ComponentProps, ReactNode } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
+import { z } from "zod";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ApiRequestError } from "@/lib/api/client";
+import { login, register, safeReturnTo } from "./api";
+import { authenticatedUserQueryKey } from "./use-authenticated-user";
+
+const loginSchema = z.object({
+  email: z.email("Enter a valid email address").trim(),
+  password: z.string().min(1, "Enter your password"),
+});
+
+const registrationSchema = z
+  .object({
+    displayName: z
+      .string()
+      .trim()
+      .max(120, "Name must be 120 characters or fewer"),
+    email: z.email("Enter a valid email address").trim(),
+    password: z.string().min(8, "Password must be at least 8 characters"),
+    confirmPassword: z.string().min(1, "Confirm your password"),
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match",
+  });
+
+type LoginValues = z.infer<typeof loginSchema>;
+type RegistrationValues = z.infer<typeof registrationSchema>;
+
+function AuthFrame({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <main className="bg-muted/30 flex min-h-dvh items-center justify-center px-4 py-10">
+      <section className="bg-card w-full max-w-md space-y-6 rounded-xl border p-6 shadow-sm sm:p-8">
+        <div>
+          <Link href="/" className="text-sm font-semibold tracking-wide">
+            LANDLORD PORTFOLIO
+          </Link>
+          <h1 className="mt-6 text-2xl font-semibold tracking-tight">
+            {title}
+          </h1>
+          <p className="text-muted-foreground mt-2 text-sm leading-6">
+            {description}
+          </p>
+        </div>
+        {children}
+      </section>
+    </main>
+  );
+}
+
+function errorMessage(error: unknown) {
+  if (error instanceof ApiRequestError) {
+    if (error.code === "invalid_credentials") {
+      return "Email or password is incorrect.";
+    }
+    if (error.code === "login_rate_limited") {
+      return "Too many unsuccessful attempts. Try again in 15 minutes.";
+    }
+    if (error.code === "email_already_registered") {
+      return "An account with this email already exists.";
+    }
+    return error.message;
+  }
+  return "We could not complete your request. Please try again.";
+}
+
+function returnToAfterAuth() {
+  const value = new URLSearchParams(window.location.search).get("returnTo");
+  return safeReturnTo(value) ?? "/dashboard";
+}
+
+function FormField({
+  id,
+  label,
+  type = "text",
+  autoComplete,
+  error,
+  ...inputProps
+}: {
+  id: string;
+  label: string;
+  type?: string;
+  autoComplete?: string;
+  error?: string;
+} & ComponentProps<typeof Input>) {
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+      </label>
+      <Input
+        id={id}
+        type={type}
+        autoComplete={autoComplete}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${id}-error` : undefined}
+        {...inputProps}
+      />
+      {error && (
+        <p id={`${id}-error`} className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+export function LoginForm() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const {
+    register: bind,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
+
+  async function onSubmit(values: LoginValues) {
+    setRequestError(null);
+    try {
+      await login(values.email, values.password);
+      queryClient.removeQueries({ queryKey: authenticatedUserQueryKey });
+      router.replace(returnToAfterAuth());
+    } catch (error) {
+      setRequestError(errorMessage(error));
+    }
+  }
+
+  return (
+    <AuthFrame
+      title="Sign in"
+      description="Sign in to manage your property portfolio and HMRC obligations."
+    >
+      <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
+        <FormField
+          id="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          error={errors.email?.message}
+          {...bind("email")}
+        />
+        <FormField
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          error={errors.password?.message}
+          {...bind("password")}
+        />
+        {requestError && (
+          <p role="alert" className="text-destructive text-sm">
+            {requestError}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? "Signing in..." : "Sign in"}
+        </Button>
+      </form>
+      <p className="text-muted-foreground text-center text-sm">
+        Don&apos;t have an account?{" "}
+        <Link
+          className="text-foreground underline underline-offset-4"
+          href="/register"
+        >
+          Create one
+        </Link>
+      </p>
+    </AuthFrame>
+  );
+}
+
+export function RegistrationForm() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [requestError, setRequestError] = useState<string | null>(null);
+  const {
+    register: bind,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<RegistrationValues>({
+    resolver: zodResolver(registrationSchema),
+    defaultValues: { displayName: "" },
+  });
+
+  async function onSubmit(values: RegistrationValues) {
+    setRequestError(null);
+    try {
+      await register(values.email, values.password, values.displayName);
+      await login(values.email, values.password);
+      queryClient.removeQueries({ queryKey: authenticatedUserQueryKey });
+      router.replace(returnToAfterAuth());
+    } catch (error) {
+      setRequestError(errorMessage(error));
+    }
+  }
+
+  return (
+    <AuthFrame
+      title="Create your account"
+      description="Create an account to manage your property portfolio securely."
+    >
+      <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
+        <FormField
+          id="display-name"
+          label="Name (optional)"
+          autoComplete="name"
+          error={errors.displayName?.message}
+          {...bind("displayName")}
+        />
+        <FormField
+          id="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          error={errors.email?.message}
+          {...bind("email")}
+        />
+        <FormField
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          error={errors.password?.message}
+          {...bind("password")}
+        />
+        <FormField
+          id="confirm-password"
+          label="Confirm password"
+          type="password"
+          autoComplete="new-password"
+          error={errors.confirmPassword?.message}
+          {...bind("confirmPassword")}
+        />
+        {requestError && (
+          <p role="alert" className="text-destructive text-sm">
+            {requestError}
+          </p>
+        )}
+        <Button type="submit" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? "Creating account..." : "Create account"}
+        </Button>
+      </form>
+      <p className="text-muted-foreground text-center text-sm">
+        Already have an account?{" "}
+        <Link
+          className="text-foreground underline underline-offset-4"
+          href="/login"
+        >
+          Sign in
+        </Link>
+      </p>
+    </AuthFrame>
+  );
+}

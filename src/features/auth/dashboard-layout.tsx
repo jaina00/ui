@@ -1,0 +1,110 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
+import type { ReactNode } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { ApiRequestError } from "@/lib/api/client";
+import { logout } from "./api";
+import { useAuthenticatedUser } from "./use-authenticated-user";
+
+function LoadingAuth() {
+  return (
+    <main className="flex min-h-dvh items-center justify-center">
+      <div role="status" className="text-muted-foreground text-sm">
+        Checking your session...
+      </div>
+    </main>
+  );
+}
+
+export function DashboardLayout({ children }: { children: ReactNode }) {
+  const { data: user, error, isPending, refetch } = useAuthenticatedUser();
+  const queryClient = useQueryClient();
+  const pathname = usePathname();
+  const router = useRouter();
+  const logoutMutation = useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      queryClient.clear();
+      router.replace("/login");
+    },
+  });
+
+  useEffect(() => {
+    if (error instanceof ApiRequestError && error.status === 401) {
+      const returnTo = `${window.location.pathname}${window.location.search}`;
+      router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+    }
+  }, [error, router]);
+
+  if (isPending || (error instanceof ApiRequestError && error.status === 401)) {
+    return <LoadingAuth />;
+  }
+
+  if (error || !user) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center px-4">
+        <section
+          role="alert"
+          className="bg-card max-w-md space-y-4 rounded-xl border p-6"
+        >
+          <h1 className="font-semibold">Unable to verify your account</h1>
+          <p className="text-muted-foreground text-sm">
+            {error?.message ?? "The account is unavailable."}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void refetch()}
+          >
+            Try again
+          </Button>
+        </section>
+      </main>
+    );
+  }
+
+  return (
+    <div className="min-h-dvh">
+      <header className="bg-card flex min-h-16 items-center justify-between gap-4 border-b px-4 sm:px-8">
+        <nav aria-label="Main navigation" className="flex items-center gap-5">
+          <Link href="/dashboard" className="font-semibold tracking-wide">
+            LANDLORD PORTFOLIO
+          </Link>
+          <Link
+            href="/hmrc/obligations"
+            aria-current={pathname === "/hmrc/obligations" ? "page" : undefined}
+            className="text-muted-foreground hover:text-foreground text-sm"
+          >
+            HMRC obligations
+          </Link>
+        </nav>
+        <div className="flex items-center gap-3">
+          <span className="text-muted-foreground hidden text-sm sm:inline">
+            {user.display_name || user.email}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={logoutMutation.isPending}
+            onClick={() => logoutMutation.mutate()}
+          >
+            {logoutMutation.isPending ? "Signing out..." : "Sign out"}
+          </Button>
+        </div>
+      </header>
+      {logoutMutation.error && (
+        <p
+          role="alert"
+          className="text-destructive px-4 pt-3 text-center text-sm"
+        >
+          {logoutMutation.error.message}
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}

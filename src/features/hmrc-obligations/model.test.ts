@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import {
+  filterAndSortObligations,
+  getCurrentUkTaxYear,
+  getUkTaxYearRange,
+  isOverdue,
+  summarizeObligations,
+} from "./model";
+import type { PropertyObligation } from "./types";
+
+const obligations: PropertyObligation[] = [
+  {
+    period_start: "2026-07-06",
+    period_end: "2026-10-05",
+    due_date: "2026-11-07",
+    status: "open",
+    received_date: null,
+  },
+  {
+    period_start: "2026-04-06",
+    period_end: "2026-07-05",
+    due_date: "2026-08-07",
+    status: "open",
+    received_date: null,
+  },
+  {
+    period_start: "2025-04-06",
+    period_end: "2026-04-05",
+    due_date: "2026-01-31",
+    status: "fulfilled",
+    received_date: "2026-01-20",
+  },
+];
+
+describe("property obligation calculations", () => {
+  it("filters outstanding obligations and sorts by earliest deadline", () => {
+    expect(
+      filterAndSortObligations(obligations, "outstanding").map(
+        ({ due_date }) => due_date,
+      ),
+    ).toEqual(["2026-08-07", "2026-11-07"]);
+  });
+
+  it("filters fulfilled obligations when requested", () => {
+    expect(
+      filterAndSortObligations(obligations, "fulfilled").map(
+        ({ status }) => status,
+      ),
+    ).toEqual(["fulfilled"]);
+  });
+
+  it("marks an open obligation overdue only after its deadline has passed", () => {
+    expect(isOverdue(obligations[1], "2026-08-08")).toBe(true);
+    expect(isOverdue(obligations[1], "2026-08-07")).toBe(false);
+    expect(isOverdue(obligations[2], "2026-02-01")).toBe(false);
+  });
+
+  it("summarizes outstanding, overdue, and the next upcoming deadline", () => {
+    expect(summarizeObligations(obligations, "2026-09-01")).toEqual({
+      outstanding: 2,
+      overdue: 1,
+      nextDeadline: "2026-11-07",
+    });
+  });
+
+  it("uses the UK tax-year boundary and HMRC date range", () => {
+    expect(getCurrentUkTaxYear(new Date("2026-04-05T12:00:00Z"))).toBe(
+      "2025-26",
+    );
+    expect(getCurrentUkTaxYear(new Date("2026-04-06T12:00:00Z"))).toBe(
+      "2026-27",
+    );
+    expect(getUkTaxYearRange("2026-27")).toEqual({
+      fromDate: "2026-04-06",
+      toDate: "2027-04-05",
+      label: "2026-27",
+    });
+  });
+});

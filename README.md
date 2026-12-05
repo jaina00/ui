@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Landlord Portfolio UI
 
-## Getting Started
+React and Next.js App Router frontend for the property portfolio and tax management application. Rust remains authoritative for authentication, financial rules, and tax calculations.
 
-First, run the development server:
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+cd lp-ui
+pnpm install
+cp .env.example .env.local
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3001](http://localhost:3001). The frontend proxies `/api/*` to the Rust service at `http://localhost:3000` by default. Change `BACKEND_API_URL` in `.env.local` if the backend runs elsewhere. Next.js resolves rewrites during startup in development and during `pnpm build` in production, so set the variable before building. It is server-side only; never put credentials or secrets in `NEXT_PUBLIC_*` variables.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Useful commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+pnpm dev          # Development server
+pnpm dev:debug    # Development server with Node inspector on port 9229
+pnpm build        # Production build
+pnpm start        # Serve the production build
+pnpm lint         # ESLint
+pnpm typecheck    # TypeScript
+pnpm format       # Format source files
+pnpm format:check # Check formatting
+pnpm test         # Vitest unit tests
+pnpm test:watch   # Vitest watch mode
+pnpm test:e2e     # Playwright browser tests
+```
 
-## Learn More
+Run `pnpm exec playwright install chromium` once before the first browser test.
 
-To learn more about Next.js, take a look at the following resources:
+## Structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `src/app`: App Router pages, layouts, and providers.
+- `src/features`: feature-specific UI and client-side integration, grouped by domain.
+- `src/components/ui`: reusable shadcn/ui components.
+- `src/lib/api`: same-origin API client for the Rust service.
+- `src/test`: shared test setup.
+- `tests/e2e`: Playwright end-to-end tests.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Debugging
 
-## Deploy on Vercel
+Use `pnpm dev` with browser developer tools for client-side debugging. For server-side Next.js breakpoints, run `pnpm dev:debug` and attach a Node.js debugger to port `9229`. The App Router renders pages and layouts on the server by default; add a `"use client"` boundary only where browser interaction or client-only hooks are needed.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Authentication
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Authentication is managed by the Rust API. Registration, login, logout, and `GET /api/auth/me` use its PostgreSQL-backed application sessions; the session identifier is only held in a `Secure` (outside development/test), `HttpOnly`, `SameSite=Lax` cookie. Sessions expire after 12 hours and are checked against PostgreSQL on each protected request. The browser does not store authentication tokens. The protected dashboard checks `/api/auth/me` before rendering and returns to the originally requested internal route after login. Unsafe API requests must have an `Origin` matching `APP_ORIGIN`; login attempts are rate-limited per normalized email.
+
+Apply `lp/migrations/1_create_oauth_tables.sql` through `lp/migrations/4_create_auth_login_attempts.sql` in order. Set `APP_ORIGIN` to the exact public UI origin (for example `https://portfolio.example.com`) so unsafe requests are protected by Origin validation. For local HTTP development, set `APP_ENV=DEV` and use `APP_ORIGIN=http://localhost:3001`; the local development fallback is also `http://localhost:3001`.
+
+HMRC tokens and the National Insurance number remain backend-only and are fetched using the authenticated user's stored connection. Configure `HMRC_REDIRECT_URI` to the same public UI origin under `/api/hmrc/oauth/callback`, so the session cookie is present when HMRC redirects back. HMRC reauthorisation failures do not invalidate the application session.
