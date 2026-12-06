@@ -31,8 +31,8 @@ function ConnectionForm({
           </h2>
           <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-6">
             {expired
-              ? "Reconnect your HMRC account to continue retrieving property obligations."
-              : "Connect your HMRC account to retrieve your Making Tax Digital property income obligations."}
+              ? "Reconnect your HMRC account to continue retrieving income tax businesses and obligations."
+              : "Connect your HMRC account to retrieve registered income sources and reporting obligations."}
           </p>
         </div>
       </div>
@@ -47,7 +47,8 @@ function ConnectionForm({
       </form>
       <p className="text-muted-foreground mt-3 text-xs">
         HMRC will use the National Insurance number already saved on this tax
-        enrolment.
+        enrolment. RealBalance requests read-only access to income tax
+        information.
       </p>
     </section>
   );
@@ -89,7 +90,7 @@ export function ObligationErrorState({
           className="text-destructive mt-0.5 size-5 shrink-0"
         />
         <div>
-          <h2 className="font-semibold">Couldn&apos;t load obligations</h2>
+          <h2 className="font-semibold">Couldn&apos;t retrieve HMRC data</h2>
           <p className="text-muted-foreground mt-1 text-sm leading-6">
             {error.message ||
               "There was a problem retrieving your obligations from HMRC."}
@@ -113,10 +114,10 @@ export function ObligationsLoadingState() {
   return (
     <section
       role="status"
-      aria-label="Loading property obligations"
+      aria-label="Loading income tax data"
       className="space-y-6"
     >
-      <span className="sr-only">Loading property obligations</span>
+      <span className="sr-only">Loading income tax data</span>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {Array.from({ length: 3 }, (_, index) => (
           <div key={index} className="bg-card space-y-4 rounded-xl border p-5">

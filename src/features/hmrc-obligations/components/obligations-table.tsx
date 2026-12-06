@@ -1,21 +1,18 @@
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { formatUkDate, isOverdue } from "../model";
-import type { PropertyObligation } from "../types";
+import type { IncomeTaxObligation } from "../types";
 
 export function ObligationsTable({
   obligations,
   today,
 }: {
-  obligations: PropertyObligation[];
+  obligations: IncomeTaxObligation[];
   today: string;
 }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] border-collapse text-left text-sm">
-        <caption className="sr-only">
-          Property income reporting obligations
-        </caption>
+      <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+        <caption className="sr-only">Income tax reporting obligations</caption>
         <thead>
           <tr className="bg-muted/40 text-muted-foreground border-b text-xs tracking-wide uppercase">
             <th scope="col" className="px-5 py-3.5 font-medium">
@@ -25,13 +22,10 @@ export function ObligationsTable({
               Reporting period end
             </th>
             <th scope="col" className="px-5 py-3.5 font-medium">
-              Submission deadline
+              Due date
             </th>
             <th scope="col" className="px-5 py-3.5 font-medium">
               Status
-            </th>
-            <th scope="col" className="px-5 py-3.5 text-right font-medium">
-              Action
             </th>
           </tr>
         </thead>
@@ -68,21 +62,6 @@ export function ObligationsTable({
                         ? "Fulfilled"
                         : "Outstanding"}
                   </Badge>
-                </td>
-                <td className="px-5 py-4 text-right">
-                  {obligation.status === "open" ? (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled
-                      aria-label={`Prepare submission for period ending ${formatUkDate(obligation.period_end)} (not available yet)`}
-                    >
-                      Prepare submission
-                    </Button>
-                  ) : (
-                    <span aria-label="No action available">—</span>
-                  )}
                 </td>
               </tr>
             );

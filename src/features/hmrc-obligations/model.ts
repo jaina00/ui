@@ -1,6 +1,6 @@
 import type {
   ObligationFilter,
-  PropertyObligation,
+  IncomeTaxObligation,
   TaxYearRange,
 } from "./types";
 
@@ -77,16 +77,16 @@ export function formatUkDate(value: string): string {
 }
 
 export function isOverdue(
-  obligation: PropertyObligation,
+  obligation: IncomeTaxObligation,
   today = getUkDateString(),
 ): boolean {
   return obligation.status === "open" && obligation.due_date < today;
 }
 
 export function filterAndSortObligations(
-  obligations: PropertyObligation[],
+  obligations: IncomeTaxObligation[],
   filter: ObligationFilter,
-): PropertyObligation[] {
+): IncomeTaxObligation[] {
   return obligations
     .filter((obligation) => {
       if (filter === "outstanding") return obligation.status === "open";
@@ -107,7 +107,7 @@ export interface ObligationSummary {
 }
 
 export function summarizeObligations(
-  obligations: PropertyObligation[],
+  obligations: IncomeTaxObligation[],
   today = getUkDateString(),
 ): ObligationSummary {
   const outstanding = obligations.filter(
