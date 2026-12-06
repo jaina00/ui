@@ -14,9 +14,12 @@ export default function DashboardPage() {
           href="/hmrc/obligations"
           className="bg-card hover:border-foreground/30 mt-8 block rounded-xl border p-6 shadow-sm"
         >
-          <h2 className="font-semibold">Property obligations</h2>
+          <h2 className="font-semibold">
+            Income tax businesses and obligations
+          </h2>
           <p className="text-muted-foreground mt-2 text-sm">
-            Review your HMRC reporting periods and deadlines.
+            Connect to HMRC to view your registered businesses and reporting
+            periods.
           </p>
         </Link>
       </section>

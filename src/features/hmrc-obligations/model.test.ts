@@ -6,9 +6,9 @@ import {
   isOverdue,
   summarizeObligations,
 } from "./model";
-import type { PropertyObligation } from "./types";
+import type { IncomeTaxObligation } from "./types";
 
-const obligations: PropertyObligation[] = [
+const obligations: IncomeTaxObligation[] = [
   {
     period_start: "2026-07-06",
     period_end: "2026-10-05",
