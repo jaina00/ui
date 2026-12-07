@@ -26,13 +26,10 @@ export function createMtdIncomeTaxEnrolment(
   taxEntityId: string,
   nino: string,
 ): Promise<{ id: string }> {
-  return apiRequest<{ id: string }>(
-    `tax-entities/${taxEntityId}/enrolments`,
-    {
-      method: "POST",
-      body: JSON.stringify({ nino }),
-    },
-  );
+  return apiRequest<{ id: string }>(`tax-entities/${taxEntityId}/enrolments`, {
+    method: "POST",
+    body: JSON.stringify({ nino }),
+  });
 }
 
 export function getHmrcBusinesses(
@@ -55,12 +52,14 @@ export function refreshHmrcBusinesses(
 export function getHmrcObligations(
   taxYear: string,
   enrolmentId: string,
+  typeOfBusiness?: "self-employment" | "uk-property" | "foreign-property",
 ): Promise<BusinessObligations[]> {
   const { fromDate, toDate } = getUkTaxYearRange(taxYear);
   const query = new URLSearchParams({
     enrolmentId,
     fromDate,
     toDate,
+    ...(typeOfBusiness ? { typeOfBusiness } : {}),
   });
 
   return apiRequest<BusinessObligations[]>(`hmrc/obligations?${query}`);

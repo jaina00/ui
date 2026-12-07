@@ -88,10 +88,8 @@ function getBusinessObligations(
 
 export function ObligationsPage({
   initialEnrolmentId,
-  initialCallbackStatus,
 }: {
   initialEnrolmentId?: string;
-  initialCallbackStatus?: "connected" | "failed";
 }) {
   const queryClient = useQueryClient();
   const [currentTaxYear, today] = useSyncExternalStore(
@@ -263,24 +261,6 @@ export function ObligationsPage({
             </div>
           )}
         </header>
-
-        {initialCallbackStatus === "connected" && (
-          <p
-            role="status"
-            className="rounded-lg border border-green-600/30 bg-green-600/5 p-4 text-sm"
-          >
-            HMRC authorisation succeeded. Your registered businesses are ready
-            to view.
-          </p>
-        )}
-        {initialCallbackStatus === "failed" && (
-          <p
-            role="alert"
-            className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm"
-          >
-            HMRC authorisation was not completed. Try connecting again.
-          </p>
-        )}
 
         {initialLoading ? (
           <ObligationsLoadingState />

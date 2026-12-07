@@ -277,14 +277,4 @@ describe("MTD Income Tax onboarding and read-only view", () => {
       screen.getByRole("button", { name: "Continue to HMRC" }),
     ).toBeInTheDocument();
   });
-
-  it("shows successful HMRC authorisation feedback", async () => {
-    mockPageFetch();
-
-    renderPage({ initialCallbackStatus: "connected" });
-
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      /HMRC authorisation succeeded/i,
-    );
-  });
 });
