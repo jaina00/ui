@@ -79,7 +79,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             aria-current={pathname === "/hmrc/obligations" ? "page" : undefined}
             className="text-muted-foreground hover:text-foreground text-sm"
           >
-            HMRC obligations
+            Reporting deadlines
           </Link>
         </nav>
         <div className="flex items-center gap-3">

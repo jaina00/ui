@@ -7,22 +7,15 @@ import {
   ClipboardList,
   RefreshCw,
 } from "lucide-react";
-import {
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import Link from "next/link";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  createMtdIncomeTaxEnrolment,
-  createTaxEntity,
   getHmrcBusinesses,
   getHmrcEnrolments,
-  getTaxEntities,
-  refreshHmrcBusinesses,
+  refreshHmrcObligations,
 } from "../api";
 import {
   filterAndSortObligations,
@@ -41,9 +34,9 @@ import {
 import { ObligationsTable } from "./obligations-table";
 
 const FILTERS: { value: ObligationFilter; label: string }[] = [
-  { value: "outstanding", label: "Outstanding" },
-  { value: "all", label: "All obligations" },
-  { value: "fulfilled", label: "Fulfilled" },
+  { value: "outstanding", label: "Updates due" },
+  { value: "all", label: "All reporting deadlines" },
+  { value: "fulfilled", label: "Submitted updates" },
 ];
 
 function subscribeToUkClock(onChange: () => void) {
@@ -88,10 +81,8 @@ function getBusinessObligations(
 
 export function ObligationsPage({
   initialEnrolmentId,
-  initialCallbackStatus,
 }: {
   initialEnrolmentId?: string;
-  initialCallbackStatus?: "connected" | "failed";
 }) {
   const queryClient = useQueryClient();
   const [currentTaxYear, today] = useSyncExternalStore(
@@ -100,34 +91,35 @@ export function ObligationsPage({
     getServerUkClockSnapshot,
   ).split("|");
   const [selectedTaxYear, setSelectedTaxYear] = useState<string | null>(null);
-  const [selectedEntityId, setSelectedEntityId] = useState<string | null>(null);
   const [selectedEnrolmentId, setSelectedEnrolmentId] = useState<string | null>(
     initialEnrolmentId ?? null,
   );
   const [filter, setFilter] = useState<ObligationFilter>("outstanding");
-  const [entityName, setEntityName] = useState("");
-  const [nino, setNino] = useState("");
 
-  const entitiesQuery = useQuery({
-    queryKey: ["tax-entities"],
-    queryFn: getTaxEntities,
-    retry: false,
-  });
   const enrolmentsQuery = useQuery({
     queryKey: ["hmrc", "enrolments"],
     queryFn: getHmrcEnrolments,
     retry: false,
   });
-  const entityId =
-    entitiesQuery.data?.find(({ id }) => id === selectedEntityId)?.id ??
-    enrolmentsQuery.data?.find(({ id }) => id === selectedEnrolmentId)
-      ?.taxEntityId ??
-    entitiesQuery.data?.[0]?.id ??
-    "";
-  const entityEnrolments =
+  const enrolments =
     enrolmentsQuery.data?.filter(
-      (enrolment) => enrolment.taxEntityId === entityId,
+      ({ serviceType }) => serviceType === "mtd_income_tax",
     ) ?? [];
+  const entityIds = [
+    ...new Set(enrolments.map(({ taxEntityId }) => taxEntityId)),
+  ];
+  const entityId =
+    entityIds.find(
+      (id) =>
+        enrolments.find(
+          ({ id: enrolmentId }) => enrolmentId === selectedEnrolmentId,
+        )?.taxEntityId === id,
+    ) ??
+    entityIds[0] ??
+    "";
+  const entityEnrolments = enrolments.filter(
+    (enrolment) => enrolment.taxEntityId === entityId,
+  );
   const enrolmentId =
     entityEnrolments.find(({ id }) => id === selectedEnrolmentId)?.id ??
     entityEnrolments[0]?.id ??
@@ -139,75 +131,49 @@ export function ObligationsPage({
         return `${startYear}-${String(startYear + 1).slice(-2)}`;
       })
     : [];
-  const obligationsQuery = useHmrcObligations(taxYear, enrolmentId);
+  const obligationsQuery = useHmrcObligations(
+    taxYear,
+    enrolmentId,
+    "uk-property",
+  );
   const businessesQuery = useQuery({
     queryKey: ["hmrc", "businesses", enrolmentId],
     queryFn: () => getHmrcBusinesses(enrolmentId),
-    enabled: Boolean(enrolmentId) && obligationsQuery.isSuccess,
+    enabled: Boolean(enrolmentId),
     retry: false,
   });
-  const createEntityMutation = useMutation({
-    mutationFn: createTaxEntity,
-    onSuccess: async (entity) => {
-      setSelectedEntityId(entity.id);
-      setSelectedEnrolmentId(null);
-      setEntityName("");
-      await queryClient.invalidateQueries({ queryKey: ["tax-entities"] });
-    },
-  });
-  const createEnrolmentMutation = useMutation({
-    mutationFn: ({
-      taxEntityId,
-      nino: submittedNino,
-    }: {
-      taxEntityId: string;
-      nino: string;
-    }) => createMtdIncomeTaxEnrolment(taxEntityId, submittedNino),
-    onSuccess: async (enrolment) => {
-      setSelectedEnrolmentId(enrolment.id);
-      setNino("");
-      await queryClient.invalidateQueries({ queryKey: ["hmrc", "enrolments"] });
-    },
-  });
-  const refreshBusinessesMutation = useMutation({
-    mutationFn: () => refreshHmrcBusinesses(enrolmentId),
+  const refreshMutation = useMutation({
+    mutationFn: () => refreshHmrcObligations(enrolmentId),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ["hmrc", "businesses", enrolmentId],
         }),
-        obligationsQuery.refetch(),
+        queryClient.invalidateQueries({
+          queryKey: ["hmrc", "obligations", enrolmentId],
+        }),
       ]);
     },
   });
 
-  const allObligations = (obligationsQuery.data ?? []).flatMap(
+  const landlordObligations = (obligationsQuery.data ?? []).filter(
+    (group) => group.businessType === "uk-property",
+  );
+  const allObligations = landlordObligations.flatMap(
     (group) => group.obligations,
   );
   const summary = summarizeObligations(allObligations, today);
-  const filteredGroups = getBusinessObligations(
-    obligationsQuery.data ?? [],
-    filter,
+  const filteredGroups = getBusinessObligations(landlordObligations, filter);
+
+  const selectedEntity = enrolments.find(
+    ({ taxEntityId }) => taxEntityId === entityId,
   );
-
-  function submitEntity(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    createEntityMutation.mutate(entityName.trim());
-  }
-
-  function submitEnrolment(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (entityId) {
-      createEnrolmentMutation.mutate({
-        taxEntityId: entityId,
-        nino: nino.trim(),
-      });
-    }
-  }
-
-  const selectedEntity = entitiesQuery.data?.find(({ id }) => id === entityId);
-  const initialLoading =
-    entitiesQuery.isPending || enrolmentsQuery.isPending || !today;
+  const selectedEnrolment = enrolments.find(({ id }) => id === enrolmentId);
+  const ukPropertyBusinesses =
+    businessesQuery.data?.filter(
+      (business) => business.businessType === "uk-property",
+    ) ?? [];
+  const initialLoading = enrolmentsQuery.isPending || !today;
 
   return (
     <main className="bg-muted/30 min-h-dvh px-4 py-8 sm:px-8 sm:py-12">
@@ -218,11 +184,10 @@ export function ObligationsPage({
               HMRC · Making Tax Digital
             </p>
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
-              Income tax businesses and obligations
+              Reporting deadlines
             </h1>
             <p className="text-muted-foreground mt-3 max-w-2xl text-sm leading-6 sm:text-base">
-              Connect your HMRC account to view registered businesses and
-              reporting periods.
+              Review your UK property reporting deadlines and submitted updates.
             </p>
           </div>
           {enrolmentId && (
@@ -248,87 +213,58 @@ export function ObligationsPage({
                   ))}
                 </select>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void obligationsQuery.refetch()}
-                disabled={obligationsQuery.isFetching}
-              >
-                <RefreshCw
-                  aria-hidden="true"
-                  className={`size-4 ${obligationsQuery.isFetching ? "animate-spin" : ""}`}
-                />
-                Refresh obligations
-              </Button>
+              {selectedEnrolment?.connected ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => refreshMutation.mutate()}
+                  disabled={refreshMutation.isPending}
+                >
+                  <RefreshCw
+                    aria-hidden="true"
+                    className={`size-4 ${refreshMutation.isPending ? "animate-spin" : ""}`}
+                  />
+                  {refreshMutation.isPending
+                    ? "Refreshing…"
+                    : "Refresh from HMRC"}
+                </Button>
+              ) : null}
             </div>
           )}
         </header>
 
-        {initialCallbackStatus === "connected" && (
-          <p
-            role="status"
-            className="rounded-lg border border-green-600/30 bg-green-600/5 p-4 text-sm"
-          >
-            HMRC authorisation succeeded. Your registered businesses are ready
-            to view.
-          </p>
-        )}
-        {initialCallbackStatus === "failed" && (
-          <p
-            role="alert"
-            className="border-destructive/30 bg-destructive/5 rounded-lg border p-4 text-sm"
-          >
-            HMRC authorisation was not completed. Try connecting again.
-          </p>
-        )}
-
         {initialLoading ? (
           <ObligationsLoadingState />
-        ) : entitiesQuery.isError || enrolmentsQuery.isError ? (
+        ) : enrolmentsQuery.isError ? (
           <section role="alert" className="rounded-xl border p-6">
             <h2 className="font-semibold">Couldn&apos;t load your tax setup</h2>
             <p className="text-muted-foreground mt-1 text-sm">
-              {entitiesQuery.error?.message ??
-                enrolmentsQuery.error?.message ??
-                "Please try again."}
+              {enrolmentsQuery.error.message || "Please try again."}
             </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="mt-4"
+              disabled={enrolmentsQuery.isFetching}
+              onClick={() => void enrolmentsQuery.refetch()}
+            >
+              Try again
+            </Button>
           </section>
-        ) : entitiesQuery.data?.length === 0 ? (
+        ) : entityEnrolments.length === 0 ? (
           <section className="bg-card rounded-xl border p-6 sm:p-8">
             <h2 className="text-lg font-semibold">
-              Create an individual tax entity
+              No MTD for Landlords service is configured
             </h2>
             <p className="text-muted-foreground mt-2 text-sm leading-6">
-              Start by creating the individual tax entity that will own this
-              enrolment.
+              Set up a tax service before viewing reporting deadlines.
             </p>
-            <form
-              onSubmit={submitEntity}
-              className="mt-5 flex max-w-xl flex-col gap-3 sm:flex-row"
+            <Link
+              href="/dashboard"
+              className="bg-primary text-primary-foreground hover:bg-primary/80 focus-visible:ring-ring mt-5 inline-flex min-h-10 items-center justify-center rounded-lg px-4 text-sm font-medium outline-none focus-visible:ring-3"
             >
-              <label className="sr-only" htmlFor="entity-name">
-                Tax entity name
-              </label>
-              <input
-                id="entity-name"
-                value={entityName}
-                onChange={(event) => setEntityName(event.target.value)}
-                placeholder="Name, for example Alex Smith"
-                required
-                className="bg-background focus-visible:ring-ring h-10 min-w-0 flex-1 rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
-              />
-              <Button
-                type="submit"
-                disabled={createEntityMutation.isPending || !entityName.trim()}
-              >
-                Create tax entity
-              </Button>
-            </form>
-            {createEntityMutation.isError && (
-              <p role="alert" className="text-destructive mt-3 text-sm">
-                {createEntityMutation.error.message}
-              </p>
-            )}
+              Go to tax services
+            </Link>
           </section>
         ) : (
           <>
@@ -345,14 +281,21 @@ export function ObligationsPage({
                     id="tax-entity"
                     value={entityId}
                     onChange={(event) => {
-                      setSelectedEntityId(event.target.value);
                       setSelectedEnrolmentId(null);
+                      const nextEnrolment = enrolments.find(
+                        ({ taxEntityId }) => taxEntityId === event.target.value,
+                      );
+                      if (nextEnrolment) {
+                        setSelectedEnrolmentId(nextEnrolment.id);
+                      }
                     }}
                     className="bg-background focus-visible:ring-ring h-10 w-full rounded-md border px-3 text-sm shadow-sm outline-none focus-visible:ring-2"
                   >
-                    {entitiesQuery.data?.map((entity) => (
-                      <option key={entity.id} value={entity.id}>
-                        {entity.displayName}
+                    {entityIds.map((id) => (
+                      <option key={id} value={id}>
+                        {enrolments.find(
+                          ({ taxEntityId }) => taxEntityId === id,
+                        )?.displayName ?? "Taxpayer"}
                       </option>
                     ))}
                   </select>
@@ -382,47 +325,6 @@ export function ObligationsPage({
                   </div>
                 )}
               </div>
-
-              {!enrolmentId && (
-                <div className="mt-6 border-t pt-5">
-                  <h2 className="font-semibold">
-                    Configure MTD Income Tax enrolment
-                  </h2>
-                  <p className="text-muted-foreground mt-1 text-sm">
-                    Enter the National Insurance number for this individual.
-                  </p>
-                  <form
-                    onSubmit={submitEnrolment}
-                    className="mt-4 flex max-w-xl flex-col gap-3 sm:flex-row"
-                  >
-                    <label className="sr-only" htmlFor="nino">
-                      National Insurance number
-                    </label>
-                    <input
-                      id="nino"
-                      value={nino}
-                      onChange={(event) => setNino(event.target.value)}
-                      autoComplete="off"
-                      placeholder="National Insurance number"
-                      required
-                      className="bg-background focus-visible:ring-ring h-10 min-w-0 flex-1 rounded-md border px-3 text-sm uppercase shadow-sm outline-none focus-visible:ring-2"
-                    />
-                    <Button
-                      type="submit"
-                      disabled={
-                        createEnrolmentMutation.isPending || !nino.trim()
-                      }
-                    >
-                      Save enrolment
-                    </Button>
-                  </form>
-                  {createEnrolmentMutation.isError && (
-                    <p role="alert" className="text-destructive mt-3 text-sm">
-                      {createEnrolmentMutation.error.message}
-                    </p>
-                  )}
-                </div>
-              )}
             </section>
 
             {enrolmentId && (
@@ -438,6 +340,37 @@ export function ObligationsPage({
                   />
                 ) : (
                   <>
+                    {!selectedEnrolment?.connected && (
+                      <section className="bg-card rounded-xl border p-5 sm:p-6">
+                        <h2 className="font-semibold">
+                          HMRC account not connected
+                        </h2>
+                        <p className="text-muted-foreground mt-1 text-sm">
+                          You can still view saved reporting deadlines. Connect
+                          to HMRC to refresh them.
+                        </p>
+                        <form
+                          action="/api/hmrc/oauth/start"
+                          method="post"
+                          className="mt-4"
+                        >
+                          <input
+                            type="hidden"
+                            name="enrolment_id"
+                            value={enrolmentId}
+                          />
+                          <Button type="submit">Connect to HMRC</Button>
+                        </form>
+                      </section>
+                    )}
+                    {refreshMutation.error && (
+                      <ObligationErrorState
+                        error={refreshMutation.error}
+                        onRetry={() => refreshMutation.mutate()}
+                        isRetrying={refreshMutation.isPending}
+                        enrolmentId={enrolmentId}
+                      />
+                    )}
                     <section
                       aria-labelledby="businesses-heading"
                       className="bg-card rounded-xl border p-5 sm:p-6"
@@ -454,21 +387,6 @@ export function ObligationsPage({
                             {selectedEntity?.displayName}
                           </p>
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => refreshBusinessesMutation.mutate()}
-                          disabled={
-                            refreshBusinessesMutation.isPending ||
-                            businessesQuery.isPending
-                          }
-                        >
-                          <RefreshCw
-                            aria-hidden="true"
-                            className={`size-4 ${refreshBusinessesMutation.isPending ? "animate-spin" : ""}`}
-                          />
-                          Refresh businesses
-                        </Button>
                       </div>
                       {businessesQuery.isPending ? (
                         <p
@@ -484,13 +402,13 @@ export function ObligationsPage({
                         >
                           {businessesQuery.error.message}
                         </p>
-                      ) : businessesQuery.data.length === 0 ? (
+                      ) : ukPropertyBusinesses.length === 0 ? (
                         <p className="text-muted-foreground mt-5 text-sm">
                           No registered income sources were returned by HMRC.
                         </p>
                       ) : (
                         <ul className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                          {businessesQuery.data.map((business) => (
+                          {ukPropertyBusinesses.map((business) => (
                             <li
                               key={business.id}
                               className="rounded-lg border p-4"
@@ -521,64 +439,61 @@ export function ObligationsPage({
                           ))}
                         </ul>
                       )}
-                      {refreshBusinessesMutation.isError && (
-                        <div className="mt-5">
-                          <ObligationErrorState
-                            error={refreshBusinessesMutation.error}
-                            onRetry={() => refreshBusinessesMutation.mutate()}
-                            isRetrying={refreshBusinessesMutation.isPending}
-                            enrolmentId={enrolmentId}
-                          />
-                        </div>
-                      )}
                     </section>
 
-                    <section aria-label="Obligation summary">
+                    <section aria-label="Reporting deadline summary">
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-lg font-semibold">
                           {getUkTaxYearRange(taxYear).label} overview
                         </h2>
                         <p className="text-muted-foreground text-sm">
-                          Retrieved directly from HMRC
+                          Saved from HMRC
                         </p>
                       </div>
-                      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                        <SummaryCard
-                          label="Outstanding obligations"
-                          value={String(summary.outstanding)}
-                          icon={
-                            <ClipboardList
-                              aria-hidden="true"
-                              className="size-4"
-                            />
-                          }
-                        />
-                        <SummaryCard
-                          label="Overdue obligations"
-                          value={String(summary.overdue)}
-                          icon={
-                            <CircleAlert
-                              aria-hidden="true"
-                              className="size-4"
-                            />
-                          }
-                          alert={summary.overdue > 0}
-                        />
-                        <SummaryCard
-                          label="Next upcoming deadline"
-                          value={
-                            summary.nextDeadline
-                              ? formatUkDate(summary.nextDeadline)
-                              : "—"
-                          }
-                          icon={
-                            <CalendarClock
-                              aria-hidden="true"
-                              className="size-4"
-                            />
-                          }
-                        />
-                      </div>
+                      {allObligations.length > 0 ? (
+                        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                          <SummaryCard
+                            label="Updates due"
+                            value={String(summary.due)}
+                            icon={
+                              <ClipboardList
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                            }
+                          />
+                          <SummaryCard
+                            label="Overdue updates"
+                            value={String(summary.overdue)}
+                            icon={
+                              <CircleAlert
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                            }
+                            alert={summary.overdue > 0}
+                          />
+                          <SummaryCard
+                            label="Next reporting deadline"
+                            value={
+                              summary.nextDeadline
+                                ? formatUkDate(summary.nextDeadline)
+                                : "—"
+                            }
+                            icon={
+                              <CalendarClock
+                                aria-hidden="true"
+                                className="size-4"
+                              />
+                            }
+                          />
+                        </div>
+                      ) : (
+                        <p className="text-muted-foreground text-sm">
+                          No UK property reporting deadlines are saved for this
+                          tax year.
+                        </p>
+                      )}
                     </section>
 
                     <section
@@ -591,7 +506,7 @@ export function ObligationsPage({
                             id="obligations-list-heading"
                             className="text-lg font-semibold"
                           >
-                            Reporting obligations by business
+                            Reporting deadlines by UK property business
                           </h2>
                           <p className="text-muted-foreground mt-1 text-sm">
                             Reporting period, due date, and fulfilment status.
@@ -602,7 +517,7 @@ export function ObligationsPage({
                             htmlFor="obligation-filter"
                             className="sr-only"
                           >
-                            Filter obligations
+                            Filter reporting deadlines
                           </label>
                           <select
                             id="obligation-filter"
@@ -631,13 +546,13 @@ export function ObligationsPage({
                           />
                           <h3 className="mt-4 font-semibold">
                             {filter === "outstanding"
-                              ? "No outstanding obligations"
-                              : "No obligations found"}
+                              ? "No updates due"
+                              : "No reporting deadlines found"}
                           </h3>
                           <p className="text-muted-foreground mt-1 text-sm">
                             {filter === "outstanding"
-                              ? `There are no outstanding income tax obligations for ${taxYear}.`
-                              : `HMRC returned no obligations for ${taxYear} with this filter.`}
+                              ? `There are no UK property updates due for ${taxYear}.`
+                              : `No UK property reporting deadlines were found for ${taxYear} with this filter.`}
                           </p>
                         </div>
                       ) : (
@@ -680,7 +595,7 @@ function BusinessObligationGroup({
 }) {
   return (
     <section
-      aria-label={`${getBusinessTypeLabel(group.businessType)} obligations`}
+      aria-label={`${getBusinessTypeLabel(group.businessType)} reporting deadlines`}
     >
       <div className="px-5 pt-5 sm:px-6">
         <h3 className="font-semibold">

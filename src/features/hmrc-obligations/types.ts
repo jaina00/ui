@@ -12,12 +12,13 @@ export interface HmrcEnrolment {
   id: string;
   taxEntityId: string;
   displayName: string;
-}
-
-export interface TaxEntity {
-  id: string;
-  entityType: "individual";
-  displayName: string;
+  serviceType:
+    | "mtd_income_tax"
+    | "mtd_vat"
+    | "paye"
+    | "corporation_tax"
+    | "self_assessment";
+  connected: boolean;
 }
 
 export interface HmrcBusiness {

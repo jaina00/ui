@@ -147,7 +147,7 @@ export function LoginForm() {
   return (
     <AuthFrame
       title="Sign in"
-      description="Sign in to manage your property portfolio and HMRC obligations."
+      description="Sign in to manage your property portfolio and HMRC reporting deadlines."
     >
       <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
         <FormField

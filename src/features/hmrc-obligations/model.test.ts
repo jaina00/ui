@@ -55,9 +55,9 @@ describe("property obligation calculations", () => {
     expect(isOverdue(obligations[2], "2026-02-01")).toBe(false);
   });
 
-  it("summarizes outstanding, overdue, and the next upcoming deadline", () => {
+  it("summarizes due, overdue, and the next upcoming deadline", () => {
     expect(summarizeObligations(obligations, "2026-09-01")).toEqual({
-      outstanding: 2,
+      due: 1,
       overdue: 1,
       nextDeadline: "2026-11-07",
     });
