@@ -12,11 +12,7 @@ export interface HmrcEnrolment {
   id: string;
   taxEntityId: string;
   displayName: string;
-  serviceType:
-    | "mtd_income_tax"
-    | "mtd_vat"
-    | "paye"
-    | "corporation_tax";
+  serviceType: "mtd_income_tax" | "mtd_vat" | "paye" | "corporation_tax";
   connected: boolean;
 }
 
