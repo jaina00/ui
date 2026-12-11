@@ -50,7 +50,7 @@ Authentication is managed by the Rust API. Registration, login, logout, and `GET
 
 Apply the migrations in `lp/migrations` in order using the backend migration runner. Set `APP_ORIGIN` to the exact public UI origin (for example `https://portfolio.example.com`) so unsafe requests are protected by Origin validation. For local HTTP development, set `APP_ENV=DEV` and use `APP_ORIGIN=http://localhost:3001`; the local development fallback is also `http://localhost:3001`.
 
-HMRC tokens and the National Insurance number remain backend-only and are fetched using the authenticated user's stored connection. Configure `HMRC_REDIRECT_URI` to the same public UI origin under `/api/hmrc/oauth/callback`, so the session cookie is present when HMRC redirects back. HMRC reauthorisation failures do not invalidate the application session.
+HMRC tokens and the National Insurance number remain backend-only and are fetched using the authenticated user's stored connection. MTD Income Tax enrolments require a NINO; the backend retains a separate Corporation Tax UTR field for future Corporation Tax support. Configure `HMRC_REDIRECT_URI` to the same public UI origin under `/api/hmrc/oauth/callback`, so the session cookie is present when HMRC redirects back. HMRC reauthorisation failures do not invalidate the application session.
 
 The UI reads saved tax businesses from `GET /api/hmrc/enrolments/{enrolment_id}/businesses` and reporting deadlines from `GET /api/hmrc/enrolments/{enrolment_id}/obligations`. The obligations request accepts `fromDate`, `toDate`, and `typeOfBusiness` query filters. `POST /api/hmrc/enrolments/{enrolment_id}/refresh` synchronises both businesses and obligations from HMRC.
 

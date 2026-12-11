@@ -16,8 +16,7 @@ export interface HmrcEnrolment {
     | "mtd_income_tax"
     | "mtd_vat"
     | "paye"
-    | "corporation_tax"
-    | "self_assessment";
+    | "corporation_tax";
   connected: boolean;
 }
 
