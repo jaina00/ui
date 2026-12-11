@@ -32,66 +32,52 @@ function renderPage(props: ComponentProps<typeof ObligationsPage> = {}) {
 }
 
 function mockPageFetch({
-  entities = [
-    { id: entityId, entityType: "individual", displayName: "Personal" },
-  ],
   enrolments = [
-    { id: enrolmentId, taxEntityId: entityId, displayName: "Personal" },
+    {
+      id: enrolmentId,
+      taxEntityId: entityId,
+      displayName: "Personal",
+      serviceType: "mtd_income_tax",
+      connected: true,
+    },
   ],
   obligations = [],
   businesses = [],
-  obligationFailure,
+  refreshFailure,
 }: {
-  entities?: { id: string; entityType: string; displayName: string }[];
-  enrolments?: { id: string; taxEntityId: string; displayName: string }[];
+  enrolments?: {
+    id: string;
+    taxEntityId: string;
+    displayName: string;
+    serviceType: string;
+    connected?: boolean;
+  }[];
   obligations?: unknown;
   businesses?: unknown;
-  obligationFailure?: Response;
+  refreshFailure?: Response;
 } = {}) {
-  const currentEntities = [...entities];
   const currentEnrolments = [...enrolments];
-  const fetchMock = vi.fn(
-    async (input: RequestInfo | URL, init?: RequestInit) => {
-      const path = String(input);
-      if (path === "/api/tax-entities" && init?.method === "POST") {
-        const entity = {
-          id: entityId,
-          entityType: "individual",
-          displayName: "Personal",
-        };
-        currentEntities.push(entity);
-        return jsonResponse(entity, 201);
-      }
-      if (path === "/api/tax-entities") {
-        return jsonResponse(currentEntities);
-      }
-      if (path.includes("/enrolments") && init?.method === "POST") {
-        const enrolment = {
-          id: enrolmentId,
-          taxEntityId: entityId,
-          displayName: "Personal",
-        };
-        currentEnrolments.push(enrolment);
-        return jsonResponse({ id: enrolmentId }, 201);
-      }
-      if (path === "/api/hmrc/enrolments") {
-        return jsonResponse(currentEnrolments);
-      }
-      if (path.includes("/api/hmrc/obligations")) {
-        if (obligationFailure) return obligationFailure;
-        return obligations instanceof Response
-          ? obligations
-          : jsonResponse(obligations);
-      }
-      if (path.endsWith("/businesses/refresh")) {
-        return jsonResponse(businesses);
-      }
-      if (path.includes("/businesses")) {
-        return jsonResponse(businesses);
-      }
-      return jsonResponse([]);
-    },
-  );
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path === "/api/hmrc/enrolments") {
+      return jsonResponse(currentEnrolments);
+    }
+    if (path.endsWith("/obligations/refresh")) {
+      return refreshFailure ?? new Response(null, { status: 204 });
+    }
+    if (path.includes("/api/hmrc/obligations")) {
+      return obligations instanceof Response
+        ? obligations
+        : jsonResponse(obligations);
+    }
+    if (path.endsWith("/businesses/refresh")) {
+      return jsonResponse(businesses);
+    }
+    if (path.includes("/businesses")) {
+      return jsonResponse(businesses);
+    }
+    return jsonResponse([]);
+  });
   vi.stubGlobal("fetch", fetchMock);
   return fetchMock;
 }
@@ -102,9 +88,17 @@ describe("MTD Income Tax onboarding and read-only view", () => {
     vi.unstubAllGlobals();
   });
 
-  it("shows loading state while the obligations request is pending", async () => {
+  it("shows a loading state while locally saved reporting deadlines load", async () => {
     let resolveResponse!: (response: Response) => void;
-    const fetchMock = mockPageFetch();
+    const enrolments = [
+      {
+        id: enrolmentId,
+        taxEntityId: entityId,
+        displayName: "Personal",
+        serviceType: "mtd_income_tax",
+      },
+    ];
+    const fetchMock = mockPageFetch({ enrolments });
     fetchMock.mockImplementation(async (input) => {
       if (String(input).includes("/hmrc/obligations")) {
         return new Promise<Response>((resolve) => {
@@ -112,21 +106,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
         });
       }
       return jsonResponse(
-        String(input).includes("/hmrc/enrolments")
-          ? [
-              {
-                id: enrolmentId,
-                taxEntityId: entityId,
-                displayName: "Personal",
-              },
-            ]
-          : [
-              {
-                id: entityId,
-                entityType: "individual",
-                displayName: "Personal",
-              },
-            ],
+        String(input).includes("/hmrc/enrolments") ? enrolments : [],
       );
     });
 
@@ -137,29 +117,47 @@ describe("MTD Income Tax onboarding and read-only view", () => {
 
     await waitFor(() => expect(resolveResponse).toBeTypeOf("function"));
     resolveResponse(jsonResponse([]));
-    expect(await screen.findByText("No outstanding obligations")).toBeVisible();
+    expect(await screen.findByText("No updates due")).toBeVisible();
   });
 
-  it("creates an individual tax entity and a complete enrolment", async () => {
-    mockPageFetch({ entities: [], enrolments: [] });
+  it("directs users without an MTD Income Tax enrolment to service onboarding", async () => {
+    mockPageFetch({ enrolments: [] });
     renderPage();
-
-    fireEvent.change(await screen.findByLabelText("Tax entity name"), {
-      target: { value: "Personal" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Create tax entity" }));
-    await screen.findByLabelText("National Insurance number");
-
-    fireEvent.change(screen.getByLabelText("National Insurance number"), {
-      target: { value: "AB123456C" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Save enrolment" }));
 
     expect(
       await screen.findByRole("heading", {
-        name: "Registered HMRC businesses",
+        name: "No MTD for Landlords service is configured",
       }),
-    ).toBeInTheDocument();
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Go to tax services" }),
+    ).toHaveAttribute("href", "/dashboard");
+    expect(
+      screen.queryByLabelText("National Insurance number"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("directs users with only unsupported enrolments to service onboarding", async () => {
+    mockPageFetch({
+      enrolments: [
+        {
+          id: enrolmentId,
+          taxEntityId: entityId,
+          displayName: "Personal",
+          serviceType: "mtd_vat",
+        },
+      ],
+    });
+    renderPage();
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "No MTD for Landlords service is configured",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "Go to tax services" }),
+    ).toHaveAttribute("href", "/dashboard");
   });
 
   it("requests obligations for the selected enrolment and displays grouped business periods", async () => {
@@ -168,14 +166,14 @@ describe("MTD Income Tax onboarding and read-only view", () => {
         {
           id: "business-row",
           businessId: "XAIS12345678910",
-          businessType: "self-employment",
-          businessName: "Consulting",
+          businessType: "uk-property",
+          businessName: "Rental property",
         },
       ],
       obligations: [
         {
           businessId: "XAIS12345678910",
-          businessType: "self-employment",
+          businessType: "uk-property",
           obligations: [
             {
               period_start: "2026-04-06",
@@ -198,31 +196,36 @@ describe("MTD Income Tax onboarding and read-only view", () => {
 
     renderPage();
 
-    expect((await screen.findAllByText("Consulting")).length).toBeGreaterThan(
-      0,
-    );
+    expect(
+      (await screen.findAllByText("Rental property")).length,
+    ).toBeGreaterThan(0);
     expect(
       await screen.findByRole("cell", { name: "06/04/2026" }),
     ).toBeVisible();
     expect(screen.getByRole("cell", { name: "07/08/2026" })).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Refresh obligations" }),
+      screen.getByRole("button", { name: "Refresh from HMRC" }),
     ).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Filter obligations"), {
+    expect(
+      fetchMock.mock.calls.some(([url]) =>
+        String(url).endsWith("/obligations/refresh"),
+      ),
+    ).toBe(false);
+    fireEvent.change(screen.getByLabelText("Filter reporting deadlines"), {
       target: { value: "all" },
     });
     expect(
-      await screen.findByText("Fulfilled", { selector: "span" }),
+      await screen.findByText("Submitted", { selector: "span" }),
     ).toBeVisible();
     expect(screen.getByRole("cell", { name: "06/07/2026" })).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /prepare submission/i }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh businesses" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh from HMRC" }));
     await waitFor(() => {
       expect(
         fetchMock.mock.calls.some(([url]) =>
-          String(url).endsWith("/businesses/refresh"),
+          String(url).endsWith("/obligations/refresh"),
         ),
       ).toBe(true);
     });
@@ -230,17 +233,35 @@ describe("MTD Income Tax onboarding and read-only view", () => {
       String(url).includes("/hmrc/obligations"),
     );
     expect(obligationsRequest?.[0]).toContain(`enrolmentId=${enrolmentId}`);
+    expect(obligationsRequest?.[0]).toContain("typeOfBusiness=uk-property");
   });
 
-  it("offers HMRC authorisation when the backend reports no connection", async () => {
+  it("shows saved reporting deadlines without a connection and offers authorisation", async () => {
     mockPageFetch({
-      obligationFailure: jsonResponse(
+      enrolments: [
         {
-          error: "hmrc_account_not_connected",
-          message: "Connect your HMRC account",
+          id: enrolmentId,
+          taxEntityId: entityId,
+          displayName: "Personal",
+          serviceType: "mtd_income_tax",
+          connected: false,
         },
-        409,
-      ),
+      ],
+      obligations: [
+        {
+          businessId: "XAIS12345678910",
+          businessType: "uk-property",
+          obligations: [
+            {
+              period_start: "2026-04-06",
+              period_end: "2026-07-05",
+              due_date: "2026-08-07",
+              status: "open",
+              received_date: null,
+            },
+          ],
+        },
+      ],
     });
 
     renderPage();
@@ -251,13 +272,74 @@ describe("MTD Income Tax onboarding and read-only view", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Continue to HMRC" }),
+      screen.getByRole("button", { name: "Connect to HMRC" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "07/08/2026" })).toBeVisible();
   });
 
-  it("renders a reauthorisation prompt for expired authorisation", async () => {
+  it("disables refresh while a request is in progress", async () => {
+    let resolveRefresh!: (response: Response) => void;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const path = String(input);
+      if (path === "/api/hmrc/enrolments") {
+        return jsonResponse([
+          {
+            id: enrolmentId,
+            taxEntityId: entityId,
+            displayName: "Personal",
+            serviceType: "mtd_income_tax",
+            connected: true,
+          },
+        ]);
+      }
+      if (path.endsWith("/obligations/refresh")) {
+        return new Promise<Response>((resolve) => {
+          resolveRefresh = resolve;
+        });
+      }
+      if (path.includes("/obligations")) return jsonResponse([]);
+      return jsonResponse([]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+
+    const refresh = await screen.findByRole("button", {
+      name: "Refresh from HMRC",
+    });
+    fireEvent.click(refresh);
+    await waitFor(() => expect(resolveRefresh).toBeTypeOf("function"));
+    expect(refresh).toBeDisabled();
+    resolveRefresh(new Response(null, { status: 204 }));
+    await waitFor(() => expect(refresh).toBeEnabled());
+  });
+
+  it("allows retrying a failed HMRC refresh through reauthorisation", async () => {
     mockPageFetch({
-      obligationFailure: jsonResponse(
+      enrolments: [
+        {
+          id: enrolmentId,
+          taxEntityId: entityId,
+          displayName: "Personal",
+          serviceType: "mtd_income_tax",
+          connected: true,
+        },
+      ],
+      obligations: [
+        {
+          businessId: "XAIS12345678910",
+          businessType: "uk-property",
+          obligations: [
+            {
+              period_start: "2026-04-06",
+              period_end: "2026-07-05",
+              due_date: "2026-08-07",
+              status: "open",
+              received_date: null,
+            },
+          ],
+        },
+      ],
+      refreshFailure: jsonResponse(
         {
           error: "hmrc_reauthorization_required",
           message: "HMRC authorisation has expired",
@@ -268,6 +350,9 @@ describe("MTD Income Tax onboarding and read-only view", () => {
 
     renderPage();
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Refresh from HMRC" }),
+    );
     expect(
       await screen.findByRole("heading", {
         name: "HMRC authorisation expired",
@@ -276,5 +361,6 @@ describe("MTD Income Tax onboarding and read-only view", () => {
     expect(
       screen.getByRole("button", { name: "Continue to HMRC" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "07/08/2026" })).toBeVisible();
   });
 });

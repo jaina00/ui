@@ -21,12 +21,6 @@ export interface HmrcEnrolment {
   connected: boolean;
 }
 
-export interface TaxEntity {
-  id: string;
-  entityType: "individual";
-  displayName: string;
-}
-
 export interface HmrcBusiness {
   id: string;
   businessId: string;

@@ -31,8 +31,8 @@ function ConnectionForm({
           </h2>
           <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-6">
             {expired
-              ? "Reconnect your HMRC account to continue retrieving income tax businesses and obligations."
-              : "Connect your HMRC account to retrieve registered income sources and reporting obligations."}
+              ? "Reconnect your HMRC account to refresh your reporting deadlines."
+              : "Connect your HMRC account to retrieve your reporting deadlines."}
           </p>
         </div>
       </div>
@@ -46,9 +46,8 @@ function ConnectionForm({
         <Button type="submit">Continue to HMRC</Button>
       </form>
       <p className="text-muted-foreground mt-3 text-xs">
-        HMRC will use the National Insurance number already saved on this tax
-        enrolment. RealBalance requests read-only access to income tax
-        information.
+        HMRC will use the National Insurance number already saved for your tax
+        service. RealBalance requests access to income tax information.
       </p>
     </section>
   );
@@ -90,10 +89,12 @@ export function ObligationErrorState({
           className="text-destructive mt-0.5 size-5 shrink-0"
         />
         <div>
-          <h2 className="font-semibold">Couldn&apos;t retrieve HMRC data</h2>
+          <h2 className="font-semibold">
+            Couldn&apos;t refresh reporting deadlines
+          </h2>
           <p className="text-muted-foreground mt-1 text-sm leading-6">
             {error.message ||
-              "There was a problem retrieving your obligations from HMRC."}
+              "There was a problem refreshing your reporting deadlines from HMRC."}
           </p>
         </div>
       </div>

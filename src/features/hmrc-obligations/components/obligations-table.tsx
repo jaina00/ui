@@ -12,7 +12,7 @@ export function ObligationsTable({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-        <caption className="sr-only">Income tax reporting obligations</caption>
+        <caption className="sr-only">UK property reporting deadlines</caption>
         <thead>
           <tr className="bg-muted/40 text-muted-foreground border-b text-xs tracking-wide uppercase">
             <th scope="col" className="px-5 py-3.5 font-medium">
@@ -59,8 +59,8 @@ export function ObligationsTable({
                     {overdue
                       ? "Overdue"
                       : obligation.status === "fulfilled"
-                        ? "Fulfilled"
-                        : "Outstanding"}
+                        ? "Submitted"
+                        : "Update due"}
                   </Badge>
                 </td>
               </tr>

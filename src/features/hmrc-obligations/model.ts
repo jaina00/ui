@@ -101,7 +101,7 @@ export function filterAndSortObligations(
 }
 
 export interface ObligationSummary {
-  outstanding: number;
+  due: number;
   overdue: number;
   nextDeadline: string | null;
 }
@@ -118,7 +118,7 @@ export function summarizeObligations(
     .sort((left, right) => left.due_date.localeCompare(right.due_date));
 
   return {
-    outstanding: outstanding.length,
+    due: upcoming.length,
     overdue: outstanding.filter((obligation) => isOverdue(obligation, today))
       .length,
     nextDeadline: upcoming[0]?.due_date ?? null,
