@@ -30,18 +30,19 @@ export function getHmrcObligations(
 ): Promise<BusinessObligations[]> {
   const { fromDate, toDate } = getUkTaxYearRange(taxYear);
   const query = new URLSearchParams({
-    enrolmentId,
     fromDate,
     toDate,
     ...(typeOfBusiness ? { typeOfBusiness } : {}),
   });
 
-  return apiRequest<BusinessObligations[]>(`hmrc/obligations?${query}`);
+  return apiRequest<BusinessObligations[]>(
+    `hmrc/enrolments/${enrolmentId}/obligations?${query}`,
+  );
 }
 
-export function refreshHmrcObligations(enrolmentId: string): Promise<void> {
+export function refreshHmrcEnrolment(enrolmentId: string): Promise<void> {
   return apiRequest<void>(
-    `hmrc/enrolments/${enrolmentId}/obligations/refresh`,
+    `hmrc/enrolments/${enrolmentId}/refresh`,
     { method: "POST" },
   );
 }

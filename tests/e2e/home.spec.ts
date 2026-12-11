@@ -44,7 +44,7 @@ test("a new user can configure MTD for Landlords before connecting HMRC", async 
       ),
     }),
   );
-  await page.route("**/api/hmrc/obligations?*", (route) =>
+  await page.route("**/api/hmrc/enrolments/*/obligations?*", (route) =>
     route.fulfill({
       status: 200,
       contentType: "application/json",
