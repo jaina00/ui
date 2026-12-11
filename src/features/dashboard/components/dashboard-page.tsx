@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError } from "@/lib/api/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { refreshHmrcObligations } from "@/features/hmrc-obligations/api";
+import { refreshHmrcEnrolment } from "@/features/hmrc-obligations/api";
 import { useHmrcEnrolments } from "@/features/hmrc-obligations/hooks/use-hmrc-enrolments";
 import { useHmrcObligations } from "@/features/hmrc-obligations/hooks/use-hmrc-obligations";
 import {
@@ -85,11 +85,16 @@ function TaxServiceCard({ enrolment }: { enrolment: HmrcEnrolment }) {
     "uk-property",
   );
   const refreshMutation = useMutation({
-    mutationFn: () => refreshHmrcObligations(enrolment.id),
+    mutationFn: () => refreshHmrcEnrolment(enrolment.id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ["hmrc", "obligations", enrolment.id],
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["hmrc", "businesses", enrolment.id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["hmrc", "obligations", enrolment.id],
+        }),
+      ]);
     },
   });
   const needsReauthorization =

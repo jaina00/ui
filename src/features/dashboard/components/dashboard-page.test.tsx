@@ -33,10 +33,10 @@ function renderDashboard(
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url === "/api/hmrc/enrolments") return jsonResponse(enrolments);
-    if (url.startsWith("/api/hmrc/obligations?")) {
+    if (/^\/api\/hmrc\/enrolments\/[^/]+\/obligations\?/.test(url)) {
       return jsonResponse(obligations);
     }
-    if (url.endsWith("/obligations/refresh")) {
+    if (url.endsWith(`/enrolments/${enrolmentId}/refresh`)) {
       return new Response(null, { status: 204 });
     }
     throw new Error(`Unexpected API request: ${url}`);
@@ -381,10 +381,10 @@ describe("tax services dashboard", () => {
           },
         ]);
       }
-      if (url.startsWith("/api/hmrc/obligations?")) {
+      if (url.startsWith(`/api/hmrc/enrolments/${enrolmentId}/obligations?`)) {
         return jsonResponse([]);
       }
-      if (url.endsWith("/obligations/refresh")) {
+      if (url.endsWith(`/enrolments/${enrolmentId}/refresh`)) {
         return jsonResponse(
           {
             error: "hmrc_reauthorization_required",

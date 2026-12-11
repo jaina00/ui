@@ -62,16 +62,13 @@ function mockPageFetch({
     if (path === "/api/hmrc/enrolments") {
       return jsonResponse(currentEnrolments);
     }
-    if (path.endsWith("/obligations/refresh")) {
+    if (path.endsWith(`/enrolments/${enrolmentId}/refresh`)) {
       return refreshFailure ?? new Response(null, { status: 204 });
     }
-    if (path.includes("/api/hmrc/obligations")) {
+    if (path.includes(`/api/hmrc/enrolments/${enrolmentId}/obligations`)) {
       return obligations instanceof Response
         ? obligations
         : jsonResponse(obligations);
-    }
-    if (path.endsWith("/businesses/refresh")) {
-      return jsonResponse(businesses);
     }
     if (path.includes("/businesses")) {
       return jsonResponse(businesses);
@@ -100,7 +97,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
     ];
     const fetchMock = mockPageFetch({ enrolments });
     fetchMock.mockImplementation(async (input) => {
-      if (String(input).includes("/hmrc/obligations")) {
+      if (String(input).includes(`/hmrc/enrolments/${enrolmentId}/obligations`)) {
         return new Promise<Response>((resolve) => {
           resolveResponse = resolve;
         });
@@ -208,7 +205,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
     ).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.some(([url]) =>
-        String(url).endsWith("/obligations/refresh"),
+        String(url).endsWith(`/enrolments/${enrolmentId}/refresh`),
       ),
     ).toBe(false);
     fireEvent.change(screen.getByLabelText("Filter reporting deadlines"), {
@@ -225,14 +222,17 @@ describe("MTD Income Tax onboarding and read-only view", () => {
     await waitFor(() => {
       expect(
         fetchMock.mock.calls.some(([url]) =>
-          String(url).endsWith("/obligations/refresh"),
+          String(url).endsWith(`/enrolments/${enrolmentId}/refresh`),
         ),
       ).toBe(true);
     });
     const obligationsRequest = fetchMock.mock.calls.find(([url]) =>
-      String(url).includes("/hmrc/obligations"),
+      String(url).includes(`/hmrc/enrolments/${enrolmentId}/obligations`),
     );
-    expect(obligationsRequest?.[0]).toContain(`enrolmentId=${enrolmentId}`);
+    expect(obligationsRequest?.[0]).toContain(`/enrolments/${enrolmentId}/obligations?`);
+    expect(obligationsRequest?.[0]).not.toContain("enrolmentId=");
+    expect(obligationsRequest?.[0]).toContain("fromDate=");
+    expect(obligationsRequest?.[0]).toContain("toDate=");
     expect(obligationsRequest?.[0]).toContain("typeOfBusiness=uk-property");
   });
 
@@ -292,7 +292,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
           },
         ]);
       }
-      if (path.endsWith("/obligations/refresh")) {
+      if (path.endsWith(`/enrolments/${enrolmentId}/refresh`)) {
         return new Promise<Response>((resolve) => {
           resolveRefresh = resolve;
         });

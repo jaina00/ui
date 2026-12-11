@@ -74,7 +74,7 @@ describe("apiRequest", () => {
       ),
     );
 
-    await expect(apiRequest("hmrc/obligations")).rejects.toMatchObject({
+    await expect(apiRequest("hmrc/enrolments/enrolment-1/obligations")).rejects.toMatchObject({
       status: 401,
       code: "session_expired",
     });

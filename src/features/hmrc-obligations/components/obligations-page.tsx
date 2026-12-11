@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import {
   getHmrcBusinesses,
   getHmrcEnrolments,
-  refreshHmrcObligations,
+  refreshHmrcEnrolment,
 } from "../api";
 import {
   filterAndSortObligations,
@@ -143,7 +143,7 @@ export function ObligationsPage({
     retry: false,
   });
   const refreshMutation = useMutation({
-    mutationFn: () => refreshHmrcObligations(enrolmentId),
+    mutationFn: () => refreshHmrcEnrolment(enrolmentId),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({
