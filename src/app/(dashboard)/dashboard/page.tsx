@@ -7,11 +7,7 @@ export default async function DashboardRoute({
 }) {
   const { hmrc } = await searchParams;
   const callbackStatus =
-    hmrc === "connected" ||
-    hmrc === "failed" ||
-    hmrc === "no_matching_businesses"
-      ? hmrc
-      : undefined;
+    hmrc === "connected" || hmrc === "failed" ? hmrc : undefined;
 
   return <DashboardPage initialCallbackStatus={callbackStatus} />;
 }

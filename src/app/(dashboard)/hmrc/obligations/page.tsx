@@ -3,8 +3,13 @@ import { ObligationsPage } from "@/features/hmrc-obligations/components/obligati
 export default async function IncomeTaxObligationsRoute({
   searchParams,
 }: {
-  searchParams: Promise<{ enrolmentId?: string }>;
+  searchParams: Promise<{ enrolmentId?: string; businessId?: string }>;
 }) {
-  const { enrolmentId } = await searchParams;
-  return <ObligationsPage initialEnrolmentId={enrolmentId} />;
+  const { enrolmentId, businessId } = await searchParams;
+  return (
+    <ObligationsPage
+      initialEnrolmentId={enrolmentId}
+      initialBusinessId={businessId}
+    />
+  );
 }
