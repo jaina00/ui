@@ -26,12 +26,9 @@ import type {
   BusinessObligations,
   HmrcEnrolment,
 } from "@/features/hmrc-obligations/types";
-import {
-  ConnectHmrcStep,
-  TaxServiceOnboarding,
-} from "./tax-service-onboarding";
+import { TaxServiceOnboarding } from "./tax-service-onboarding";
 
-type CallbackStatus = "connected" | "failed";
+type CallbackStatus = "connected" | "failed" | "no_matching_businesses";
 
 function ConnectForm({
   enrolmentId,
@@ -260,7 +257,6 @@ export function DashboardPage({
   const enrolmentsQuery = useHmrcEnrolments();
   const [callbackStatus, setCallbackStatus] = useState(initialCallbackStatus);
   const [showManageServices, setShowManageServices] = useState(false);
-  const [setupEnrolmentId, setSetupEnrolmentId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!initialCallbackStatus) return;
@@ -272,16 +268,14 @@ export function DashboardPage({
 
   const incomeTaxEnrolments =
     enrolmentsQuery.data?.filter(
-      ({ serviceType }) => serviceType === "mtd_income_tax",
+      ({ serviceType, configuredBusinessTypes }) =>
+        serviceType === "mtd_income_tax" && configuredBusinessTypes.includes("uk-property"),
     ) ?? [];
 
-  async function handleEnrolmentCreated(enrolmentId: string) {
-    setSetupEnrolmentId(enrolmentId);
+  async function handleConnected() {
     await queryClient.invalidateQueries({ queryKey: ["hmrc", "enrolments"] });
-  }
-
-  if (setupEnrolmentId) {
-    return <ConnectHmrcStep enrolmentId={setupEnrolmentId} />;
+    setShowManageServices(false);
+    router.replace("/dashboard");
   }
 
   if (enrolmentsQuery.isPending) {
@@ -320,11 +314,7 @@ export function DashboardPage({
   }
 
   if (incomeTaxEnrolments.length === 0) {
-    return (
-      <TaxServiceOnboarding
-        onCreated={(id) => void handleEnrolmentCreated(id)}
-      />
-    );
+    return <TaxServiceOnboarding onConnected={() => void handleConnected()} />;
   }
 
   if (showManageServices) {
@@ -332,7 +322,7 @@ export function DashboardPage({
       <TaxServiceOnboarding
         configured
         showWelcome={false}
-        onCreated={(id) => void handleEnrolmentCreated(id)}
+        onConnected={() => void handleConnected()}
         onClose={() => setShowManageServices(false)}
       />
     );
@@ -378,6 +368,15 @@ export function DashboardPage({
             className="border-destructive/40 bg-destructive/5 text-destructive mb-8 flex min-h-16 items-center gap-4 rounded-xl border px-5 text-lg sm:min-h-20 sm:px-7 sm:text-xl"
           >
             HMRC connection was not completed. You can try again at any time.
+          </p>
+        )}
+        {callbackStatus === "no_matching_businesses" && (
+          <p
+            role="alert"
+            className="border-destructive/40 bg-destructive/5 text-destructive mb-8 flex min-h-16 items-center gap-4 rounded-xl border px-5 text-lg sm:min-h-20 sm:px-7 sm:text-xl"
+          >
+            HMRC is connected, but no matching configured business was found.
+            You can refresh later.
           </p>
         )}
 

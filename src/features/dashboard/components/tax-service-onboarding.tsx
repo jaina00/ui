@@ -15,7 +15,7 @@ import type { LucideIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { createMtdLandlordsService } from "@/features/hmrc-obligations/api";
+import { connectMtdLandlords } from "@/features/hmrc-obligations/api";
 
 const services: {
   name: string;
@@ -158,18 +158,18 @@ export function TaxServiceOnboarding({
   showWelcome = true,
   onSetUp,
   onClose,
-  onCreated,
+  onConnected,
 }: {
   configured?: boolean;
   showWelcome?: boolean;
   onSetUp?: () => void;
   onClose?: () => void;
-  onCreated: (enrolmentId: string) => void;
+  onConnected: () => void;
 }) {
-  const [step, setStep] = useState<"selection" | "taxpayer">("selection");
+  const [step, setStep] = useState<"selection" | "taxpayer" | "connect">(
+    "selection",
+  );
   const [nino, setNino] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   if (step === "selection") {
     return (
@@ -182,22 +182,19 @@ export function TaxServiceOnboarding({
     );
   }
 
-  async function submitTaxpayerDetails(event: FormEvent<HTMLFormElement>) {
+  if (step === "connect") {
+    return (
+      <ConnectHmrcStep
+        nino={nino.trim()}
+        onConnected={onConnected}
+        onBack={() => setStep("taxpayer")}
+      />
+    );
+  }
+
+  function submitTaxpayerDetails(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
-    setIsSubmitting(true);
-    try {
-      const enrolment = await createMtdLandlordsService(nino.trim());
-      onCreated(enrolment.id);
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "We could not set up your tax service. Please try again.",
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
+    setStep("connect");
   }
 
   return (
@@ -230,21 +227,11 @@ export function TaxServiceOnboarding({
               onChange={(event) =>
                 setNino(event.target.value.replace(/\s/g, "").toUpperCase())
               }
-              aria-describedby={error ? "nino-error" : "nino-help"}
-              aria-invalid={Boolean(error)}
+              aria-describedby="nino-help"
             />
             <p id="nino-help" className="text-muted-foreground text-sm">
               For example, QQ 12 34 56 C
             </p>
-            {error && (
-              <p
-                id="nino-error"
-                role="alert"
-                className="text-destructive text-sm"
-              >
-                {error}
-              </p>
-            )}
           </div>
           <aside className="bg-muted/50 text-muted-foreground flex items-start gap-2 rounded-lg px-3 py-2 text-sm leading-5">
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -262,15 +249,13 @@ export function TaxServiceOnboarding({
             </p>
           </aside>
           <div className="flex flex-wrap gap-3">
-            <Button type="submit" disabled={isSubmitting || !nino}>
-              {isSubmitting ? "Setting up..." : "Continue"}
+            <Button type="submit" disabled={!nino}>
+              Continue
             </Button>
             <Button
               type="button"
               variant="outline"
-              disabled={isSubmitting}
               onClick={() => {
-                setError(null);
                 setStep("selection");
               }}
             >
@@ -283,7 +268,45 @@ export function TaxServiceOnboarding({
   );
 }
 
-export function ConnectHmrcStep({ enrolmentId }: { enrolmentId: string }) {
+export function ConnectHmrcStep({
+  nino,
+  onConnected,
+  onBack,
+}: {
+  nino: string;
+  onConnected: () => void;
+  onBack?: () => void;
+}) {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function connect() {
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const result = await connectMtdLandlords(nino);
+      if (result.status === "authorization_required") {
+        window.location.assign(result.authorizationUrl);
+      } else if (result.status === "connected") {
+        onConnected();
+      } else {
+        setError(
+          result.error === "hmrc_no_matching_businesses"
+            ? "HMRC is connected, but no matching UK property business was found. You can try again later."
+            : "HMRC is connected, but we could not synchronise your businesses and reporting deadlines. Try again later.",
+        );
+      }
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Could not connect to HMRC. Try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <main className="bg-muted/30 flex min-h-[calc(100dvh-4rem)] items-start justify-center px-4 py-8 sm:py-12">
       <section className="bg-card w-full max-w-2xl rounded-3xl border p-5 sm:p-8 lg:p-10">
@@ -302,10 +325,29 @@ export function ConnectHmrcStep({ enrolmentId }: { enrolmentId: string }) {
           RealBalance.
         </p>
         <div className="mt-6">
-          <form action="/api/hmrc/oauth/start" method="post">
-            <input type="hidden" name="enrolment_id" value={enrolmentId} />
-            <Button type="submit">Connect to HMRC</Button>
-          </form>
+          <Button
+            type="button"
+            disabled={isSubmitting}
+            onClick={() => void connect()}
+          >
+            {isSubmitting ? "Connecting..." : "Connect to HMRC"}
+          </Button>
+          {error && (
+            <p role="alert" className="text-destructive mt-3 text-sm">
+              {error}
+            </p>
+          )}
+          {onBack && (
+            <Button
+              type="button"
+              variant="outline"
+              className="ml-3"
+              disabled={isSubmitting}
+              onClick={onBack}
+            >
+              Back
+            </Button>
+          )}
         </div>
       </section>
     </main>

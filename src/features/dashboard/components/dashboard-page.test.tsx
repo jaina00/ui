@@ -72,6 +72,7 @@ describe("tax services dashboard", () => {
           taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           displayName: "Personal",
           serviceType: "mtd_income_tax",
+          configuredBusinessTypes: ["uk-property"],
           connected: true,
         },
         {
@@ -79,6 +80,7 @@ describe("tax services dashboard", () => {
           taxEntityId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
           displayName: "Second",
           serviceType: "mtd_income_tax",
+          configuredBusinessTypes: ["uk-property"],
           connected: false,
         },
       ],
@@ -144,6 +146,7 @@ describe("tax services dashboard", () => {
           taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           displayName: "Personal",
           serviceType: "mtd_income_tax",
+          configuredBusinessTypes: ["uk-property"],
           connected: true,
         },
       ],
@@ -166,6 +169,7 @@ describe("tax services dashboard", () => {
           taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           displayName: "Personal",
           serviceType: "mtd_income_tax",
+          configuredBusinessTypes: ["uk-property"],
           connected: false,
         },
       ],
@@ -187,6 +191,7 @@ describe("tax services dashboard", () => {
         taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         displayName: "Personal",
         serviceType: "mtd_income_tax",
+        configuredBusinessTypes: ["uk-property"],
         connected: false,
       },
     ]);
@@ -211,6 +216,7 @@ describe("tax services dashboard", () => {
         taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         displayName: "Personal",
         serviceType: "mtd_income_tax",
+        configuredBusinessTypes: ["uk-property"],
         connected: true,
       },
     ]);
@@ -240,14 +246,35 @@ describe("tax services dashboard", () => {
     );
   });
 
-  it("creates the service after taxpayer details and presents the HMRC connection step", async () => {
+  it("keeps landlord setup available for a self-employment-only enrolment", async () => {
+    renderDashboard([
+      {
+        id: enrolmentId,
+        taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        displayName: "Personal",
+        serviceType: "mtd_income_tax",
+        configuredBusinessTypes: ["self-employment"],
+        connected: true,
+      },
+    ]);
+    expect(await screen.findByRole("button", { name: "Set up" })).toBeEnabled();
+    expect(screen.getAllByRole("button", { name: "Coming soon" })).toHaveLength(
+      4,
+    );
+  });
+
+  it("connects the landlord journey with one product-specific request", async () => {
     const fetchMock = vi.fn(
       async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url === "/api/hmrc/enrolments") return jsonResponse([]);
-        if (url === "/api/tax-services/mtd-landlords") {
+        if (url === "/api/enrolments/mtd-landlords/connect") {
           return init?.body === JSON.stringify({ nino: "AB123456C" })
-            ? jsonResponse({ id: enrolmentId })
+            ? jsonResponse({
+                id: enrolmentId,
+                status: "sync_failed",
+                error: "hmrc_no_matching_businesses",
+              })
             : jsonResponse(
                 { error: "invalid_nino", message: "Provide a valid NINO" },
                 400,
@@ -297,10 +324,13 @@ describe("tax services dashboard", () => {
       target: { value: "invalid" },
     });
     await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole("button", { name: "Connect to HMRC" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Provide a valid NINO",
     );
 
+    await user.click(screen.getByRole("button", { name: "Back" }));
     fireEvent.change(screen.getByLabelText("National Insurance number"), {
       target: { value: "ab123456c" },
     });
@@ -308,9 +338,7 @@ describe("tax services dashboard", () => {
     expect(
       await screen.findByRole("heading", { name: "Connect to HMRC" }),
     ).toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Connect to HMRC" }).closest("form"),
-    ).toHaveAttribute("action", "/api/hmrc/oauth/start");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(
       screen.getByText(
         "Connect your HMRC account to retrieve your rental income reporting deadlines and submit Making Tax Digital updates.",
@@ -327,8 +355,12 @@ describe("tax services dashboard", () => {
     expect(
       screen.queryByText(/connection is optional/i),
     ).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Connect to HMRC" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "no matching UK property business",
+    );
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/tax-services/mtd-landlords",
+      "/api/enrolments/mtd-landlords/connect",
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ nino: "AB123456C" }),
@@ -338,6 +370,58 @@ describe("tax services dashboard", () => {
     expect(window.sessionStorage.length).toBe(0);
   });
 
+  it("shows the dashboard when an existing HMRC connection synchronises successfully", async () => {
+    let connected = false;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/hmrc/enrolments") {
+        return jsonResponse(
+          connected
+            ? [
+                {
+                  id: enrolmentId,
+                  taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                  displayName: "Personal",
+                  serviceType: "mtd_income_tax",
+                  configuredBusinessTypes: ["uk-property"],
+                  connected: true,
+                },
+              ]
+            : [],
+        );
+      }
+      if (url === "/api/enrolments/mtd-landlords/connect") {
+        connected = true;
+        return jsonResponse({ id: enrolmentId, status: "connected" });
+      }
+      if (url.includes("/obligations?")) return jsonResponse([]);
+      throw new Error(`Unexpected API request: ${url}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DashboardPage />
+      </QueryClientProvider>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Set up" }),
+    );
+    fireEvent.change(screen.getByLabelText("National Insurance number"), {
+      target: { value: "AB123456C" },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Connect to HMRC" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Dashboard" }),
+    ).toBeVisible();
+    expect(router.replace).toHaveBeenCalledWith("/dashboard");
+  });
+
   it("marks the configured service in Manage services without offering duplicate setup", async () => {
     renderDashboard([
       {
@@ -345,6 +429,7 @@ describe("tax services dashboard", () => {
         taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
         displayName: "Personal",
         serviceType: "mtd_income_tax",
+        configuredBusinessTypes: ["uk-property"],
         connected: false,
       },
     ]);
@@ -377,6 +462,7 @@ describe("tax services dashboard", () => {
             taxEntityId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
             displayName: "Personal",
             serviceType: "mtd_income_tax",
+            configuredBusinessTypes: ["uk-property"],
             connected: true,
           },
         ]);
