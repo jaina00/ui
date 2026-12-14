@@ -9,13 +9,26 @@ export function getHmrcEnrolments(): Promise<HmrcEnrolment[]> {
 export type ConnectMtdResponse =
   | { id: string; status: "authorization_required"; authorizationUrl: string }
   | { id: string; status: "connected" }
-  | { id: string; status: "sync_failed"; error: string };
+  | { id: string; status: "discovery_failed"; error: string };
 
-export function connectMtdLandlords(nino: string): Promise<ConnectMtdResponse> {
-  return apiRequest<ConnectMtdResponse>("enrolments/mtd-landlords/connect", {
+export function connectMtdIncomeTax(nino: string): Promise<ConnectMtdResponse> {
+  return apiRequest<ConnectMtdResponse>("enrolments/mtd-income-tax/connect", {
     method: "POST",
     body: JSON.stringify({ nino }),
   });
+}
+
+export type ManagedBusinessesResponse =
+  { status: "synced" } | { status: "sync_failed"; error: string };
+
+export function setManagedBusinesses(
+  enrolmentId: string,
+  businessIds: string[],
+): Promise<ManagedBusinessesResponse> {
+  return apiRequest<ManagedBusinessesResponse>(
+    `hmrc/enrolments/${enrolmentId}/managed-businesses`,
+    { method: "PUT", body: JSON.stringify({ businessIds }) },
+  );
 }
 
 export function getHmrcBusinesses(

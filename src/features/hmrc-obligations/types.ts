@@ -13,7 +13,10 @@ export interface HmrcEnrolment {
   taxEntityId: string;
   displayName: string;
   serviceType: "mtd_income_tax" | "mtd_vat" | "paye" | "corporation_tax";
-  configuredBusinessTypes: ("uk-property" | "self-employment")[];
+  businessDiscoveryStatus: "not_attempted" | "failed" | "succeeded";
+  managementConfigured: boolean;
+  obligationSyncStatus: "pending" | "failed" | "succeeded";
+  legacyBusinessTypes: string[];
   connected: boolean;
 }
 
@@ -27,6 +30,7 @@ export interface HmrcBusiness {
     | "property-unspecified";
   businessName: string | null;
   tradingName: string | null;
+  managed: boolean;
 }
 
 export interface BusinessObligations {

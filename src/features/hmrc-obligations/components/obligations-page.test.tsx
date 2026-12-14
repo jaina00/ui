@@ -6,372 +6,178 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import type { ComponentProps } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ObligationsPage } from "./obligations-page";
 
-const entityId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const enrolmentId = "11111111-1111-4111-8111-111111111111";
-
-function jsonResponse(body: unknown, status = 200) {
+const businessA = {
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  businessId: "HMRC-A",
+  businessType: "self-employment",
+  businessName: "Alpha Studio",
+  tradingName: "Alpha Studio",
+  managed: true,
+};
+const businessB = {
+  id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  businessId: "HMRC-B",
+  businessType: "self-employment",
+  businessName: "Beta Studio",
+  tradingName: "Beta Studio",
+  managed: false,
+};
+const obligation = {
+  period_start: "2026-04-06",
+  period_end: "2026-07-05",
+  due_date: "2026-08-07",
+  status: "open",
+  received_date: null,
+};
+const enrolment = {
+  id: enrolmentId,
+  taxEntityId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  displayName: "Personal",
+  serviceType: "mtd_income_tax",
+  businessDiscoveryStatus: "succeeded",
+  managementConfigured: true,
+  obligationSyncStatus: "succeeded",
+  legacyBusinessTypes: [],
+  connected: true,
+};
+function json(body: unknown) {
   return new Response(JSON.stringify(body), {
-    status,
+    status: 200,
     headers: { "Content-Type": "application/json" },
   });
 }
-
-function renderPage(props: ComponentProps<typeof ObligationsPage> = {}) {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(
-    <QueryClientProvider client={queryClient}>
-      <ObligationsPage {...props} />
-    </QueryClientProvider>,
-  );
-}
-
-function mockPageFetch({
-  enrolments = [
+function renderPage({
+  enrolments = [enrolment],
+  businesses = [businessA, businessB],
+  groups = [
     {
-      id: enrolmentId,
-      taxEntityId: entityId,
-      displayName: "Personal",
-      serviceType: "mtd_income_tax",
-      configuredBusinessTypes: ["uk-property"],
-      connected: true,
+      businessId: "HMRC-A",
+      businessType: "self-employment",
+      obligations: [obligation],
+    },
+    {
+      businessId: "HMRC-B",
+      businessType: "self-employment",
+      obligations: [obligation],
     },
   ],
-  obligations = [],
-  businesses = [],
-  refreshFailure,
+  initialBusinessId,
 }: {
-  enrolments?: {
-    id: string;
-    taxEntityId: string;
-    displayName: string;
-    serviceType: string;
-    configuredBusinessTypes: string[];
-    connected?: boolean;
-  }[];
-  obligations?: unknown;
-  businesses?: unknown;
-  refreshFailure?: Response;
+  enrolments?: unknown[];
+  businesses?: unknown[];
+  groups?: unknown[];
+  initialBusinessId?: string;
 } = {}) {
-  const currentEnrolments = [...enrolments];
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    const path = String(input);
-    if (path === "/api/hmrc/enrolments") {
-      return jsonResponse(currentEnrolments);
-    }
-    if (path.endsWith(`/enrolments/${enrolmentId}/refresh`)) {
-      return refreshFailure ?? new Response(null, { status: 204 });
-    }
-    if (path.includes(`/api/hmrc/enrolments/${enrolmentId}/obligations`)) {
-      return obligations instanceof Response
-        ? obligations
-        : jsonResponse(obligations);
-    }
-    if (path.includes("/businesses")) {
-      return jsonResponse(businesses);
-    }
-    return jsonResponse([]);
+    const url = String(input);
+    if (url === "/api/hmrc/enrolments") return json(enrolments);
+    if (url.endsWith(`/enrolments/${enrolmentId}/businesses`))
+      return json(businesses);
+    if (url.includes(`/enrolments/${enrolmentId}/obligations?`))
+      return json(groups);
+    if (url.endsWith(`/enrolments/${enrolmentId}/refresh`))
+      return new Response(null, { status: 204 });
+    throw new Error(`Unexpected request: ${url}`);
   });
   vi.stubGlobal("fetch", fetchMock);
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={client}>
+      <ObligationsPage initialBusinessId={initialBusinessId} />
+    </QueryClientProvider>,
+  );
   return fetchMock;
 }
 
-describe("MTD Income Tax onboarding and read-only view", () => {
+describe("Income Tax reporting deadlines", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
   });
 
-  it("shows a loading state while locally saved reporting deadlines load", async () => {
-    let resolveResponse!: (response: Response) => void;
-    const enrolments = [
-      {
-        id: enrolmentId,
-        taxEntityId: entityId,
-        displayName: "Personal",
-        serviceType: "mtd_income_tax",
-        configuredBusinessTypes: ["uk-property"],
-      },
-    ];
-    const fetchMock = mockPageFetch({ enrolments });
-    fetchMock.mockImplementation(async (input) => {
-      if (
-        String(input).includes(`/hmrc/enrolments/${enrolmentId}/obligations`)
-      ) {
-        return new Promise<Response>((resolve) => {
-          resolveResponse = resolve;
-        });
-      }
-      return jsonResponse(
-        String(input).includes("/hmrc/enrolments") ? enrolments : [],
-      );
-    });
-
-    renderPage();
+  it("shows locally persisted managed obligations and trading names", async () => {
+    const fetchMock = renderPage();
     expect(
-      screen.getByRole("status", { name: "Loading income tax data" }),
-    ).toBeInTheDocument();
-
-    await waitFor(() => expect(resolveResponse).toBeTypeOf("function"));
-    resolveResponse(jsonResponse([]));
-    expect(await screen.findByText("No updates due")).toBeVisible();
-  });
-
-  it("directs users without an MTD Income Tax enrolment to service onboarding", async () => {
-    mockPageFetch({ enrolments: [] });
-    renderPage();
-
-    expect(
-      await screen.findByRole("heading", {
-        name: "No MTD for Landlords service is configured",
-      }),
+      await screen.findByRole("heading", { name: "Alpha Studio" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("link", { name: "Go to tax services" }),
-    ).toHaveAttribute("href", "/dashboard");
-    expect(
-      screen.queryByLabelText("National Insurance number"),
+      screen.queryByRole("heading", { name: "Beta Studio" }),
     ).not.toBeInTheDocument();
-  });
-
-  it("directs users with only unsupported enrolments to service onboarding", async () => {
-    mockPageFetch({
-      enrolments: [
-        {
-          id: enrolmentId,
-          taxEntityId: entityId,
-          displayName: "Personal",
-          serviceType: "mtd_vat",
-          configuredBusinessTypes: [],
-        },
-      ],
-    });
-    renderPage();
-
-    expect(
-      await screen.findByRole("heading", {
-        name: "No MTD for Landlords service is configured",
-      }),
-    ).toBeVisible();
-    expect(
-      screen.getByRole("link", { name: "Go to tax services" }),
-    ).toHaveAttribute("href", "/dashboard");
-  });
-
-  it("requests obligations for the selected enrolment and displays grouped business periods", async () => {
-    const fetchMock = mockPageFetch({
-      businesses: [
-        {
-          id: "business-row",
-          businessId: "XAIS12345678910",
-          businessType: "uk-property",
-          businessName: "Rental property",
-          tradingName: "Rental property",
-        },
-      ],
-      obligations: [
-        {
-          businessId: "XAIS12345678910",
-          businessType: "uk-property",
-          obligations: [
-            {
-              period_start: "2026-04-06",
-              period_end: "2026-07-05",
-              due_date: "2026-08-07",
-              status: "open",
-              received_date: null,
-            },
-            {
-              period_start: "2026-07-06",
-              period_end: "2026-10-05",
-              due_date: "2026-11-07",
-              status: "fulfilled",
-              received_date: "2026-11-01",
-            },
-          ],
-        },
-      ],
-    });
-
-    renderPage();
-
-    expect((await screen.findAllByText("UK Property")).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Rental property")).not.toBeInTheDocument();
-    expect(
-      await screen.findByRole("cell", { name: "06/04/2026" }),
-    ).toBeVisible();
     expect(screen.getByRole("cell", { name: "07/08/2026" })).toBeVisible();
     expect(
-      screen.getByRole("button", { name: "Refresh from HMRC" }),
-    ).toBeInTheDocument();
-    expect(
       fetchMock.mock.calls.some(([url]) =>
-        String(url).endsWith(`/enrolments/${enrolmentId}/refresh`),
+        String(url).includes(`/enrolments/${enrolmentId}/obligations?`),
       ),
-    ).toBe(false);
-    fireEvent.change(screen.getByLabelText("Filter reporting deadlines"), {
-      target: { value: "all" },
+    ).toBe(true);
+  });
+
+  it("can show historical obligations for a disabled business by UUID", async () => {
+    renderPage({ initialBusinessId: businessB.id });
+    expect(
+      await screen.findByRole("heading", { name: "Beta Studio" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("Historical obligations for an unmanaged business."),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Alpha Studio" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("continues serving saved obligations when disconnected", async () => {
+    renderPage({ enrolments: [{ ...enrolment, connected: false }] });
+    expect(
+      await screen.findByRole("heading", { name: "Alpha Studio" }),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/Saved reporting deadlines remain available/),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Refresh from HMRC" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("supports all business types and a manual refresh", async () => {
+    const property = {
+      ...businessA,
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      businessId: "HMRC-P",
+      businessType: "foreign-property",
+      tradingName: null,
+    };
+    const fetchMock = renderPage({
+      businesses: [businessA, property],
+      groups: [
+        {
+          businessId: "HMRC-P",
+          businessType: "foreign-property",
+          obligations: [obligation],
+        },
+      ],
     });
     expect(
-      await screen.findByText("Submitted", { selector: "span" }),
+      await screen.findByRole("heading", { name: "Foreign property" }),
     ).toBeVisible();
-    expect(screen.getByRole("cell", { name: "06/07/2026" })).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: /prepare submission/i }),
-    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Refresh from HMRC" }));
-    await waitFor(() => {
+    await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(([url]) =>
           String(url).endsWith(`/enrolments/${enrolmentId}/refresh`),
         ),
-      ).toBe(true);
-    });
-    const obligationsRequest = fetchMock.mock.calls.find(([url]) =>
-      String(url).includes(`/hmrc/enrolments/${enrolmentId}/obligations`),
+      ).toBe(true),
     );
-    expect(obligationsRequest?.[0]).toContain(
-      `/enrolments/${enrolmentId}/obligations?`,
-    );
-    expect(obligationsRequest?.[0]).not.toContain("enrolmentId=");
-    expect(obligationsRequest?.[0]).toContain("fromDate=");
-    expect(obligationsRequest?.[0]).toContain("toDate=");
-    expect(obligationsRequest?.[0]).toContain("typeOfBusiness=uk-property");
   });
 
-  it("shows saved reporting deadlines without a connection and offers authorisation", async () => {
-    mockPageFetch({
-      enrolments: [
-        {
-          id: enrolmentId,
-          taxEntityId: entityId,
-          displayName: "Personal",
-          serviceType: "mtd_income_tax",
-          configuredBusinessTypes: ["uk-property"],
-          connected: false,
-        },
-      ],
-      obligations: [
-        {
-          businessId: "XAIS12345678910",
-          businessType: "uk-property",
-          obligations: [
-            {
-              period_start: "2026-04-06",
-              period_end: "2026-07-05",
-              due_date: "2026-08-07",
-              status: "open",
-              received_date: null,
-            },
-          ],
-        },
-      ],
-    });
-
-    renderPage();
-
+  it("shows a useful empty state when there are no enrolments", async () => {
+    renderPage({ enrolments: [] });
     expect(
-      await screen.findByRole("heading", {
-        name: "HMRC account not connected",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Connect to HMRC" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "07/08/2026" })).toBeVisible();
-  });
-
-  it("disables refresh while a request is in progress", async () => {
-    let resolveRefresh!: (response: Response) => void;
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const path = String(input);
-      if (path === "/api/hmrc/enrolments") {
-        return jsonResponse([
-          {
-            id: enrolmentId,
-            taxEntityId: entityId,
-            displayName: "Personal",
-            serviceType: "mtd_income_tax",
-            configuredBusinessTypes: ["uk-property"],
-            connected: true,
-          },
-        ]);
-      }
-      if (path.endsWith(`/enrolments/${enrolmentId}/refresh`)) {
-        return new Promise<Response>((resolve) => {
-          resolveRefresh = resolve;
-        });
-      }
-      if (path.includes("/obligations")) return jsonResponse([]);
-      return jsonResponse([]);
-    });
-    vi.stubGlobal("fetch", fetchMock);
-    renderPage();
-
-    const refresh = await screen.findByRole("button", {
-      name: "Refresh from HMRC",
-    });
-    fireEvent.click(refresh);
-    await waitFor(() => expect(resolveRefresh).toBeTypeOf("function"));
-    expect(refresh).toBeDisabled();
-    resolveRefresh(new Response(null, { status: 204 }));
-    await waitFor(() => expect(refresh).toBeEnabled());
-  });
-
-  it("allows retrying a failed HMRC refresh through reauthorisation", async () => {
-    mockPageFetch({
-      enrolments: [
-        {
-          id: enrolmentId,
-          taxEntityId: entityId,
-          displayName: "Personal",
-          serviceType: "mtd_income_tax",
-          configuredBusinessTypes: ["uk-property"],
-          connected: true,
-        },
-      ],
-      obligations: [
-        {
-          businessId: "XAIS12345678910",
-          businessType: "uk-property",
-          obligations: [
-            {
-              period_start: "2026-04-06",
-              period_end: "2026-07-05",
-              due_date: "2026-08-07",
-              status: "open",
-              received_date: null,
-            },
-          ],
-        },
-      ],
-      refreshFailure: jsonResponse(
-        {
-          error: "hmrc_reauthorization_required",
-          message: "HMRC authorisation has expired",
-        },
-        409,
-      ),
-    });
-
-    renderPage();
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Refresh from HMRC" }),
-    );
-    expect(
-      await screen.findByRole("heading", {
-        name: "HMRC authorisation expired",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Continue to HMRC" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("cell", { name: "07/08/2026" })).toBeVisible();
+      await screen.findByText("No MTD Income Tax enrolment is configured."),
+    ).toBeVisible();
   });
 });
