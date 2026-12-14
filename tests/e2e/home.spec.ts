@@ -37,6 +37,7 @@ test("a new user can configure MTD for Landlords before connecting HMRC", async 
                 taxEntityId: "entity-1",
                 displayName: "Alex Landlord",
                 serviceType: "mtd_income_tax",
+                configuredBusinessTypes: ["uk-property"],
                 connected: false,
               },
             ]
@@ -51,7 +52,14 @@ test("a new user can configure MTD for Landlords before connecting HMRC", async 
       body: JSON.stringify([]),
     }),
   );
-  await page.route("**/api/tax-services/mtd-landlords", async (route) => {
+  await page.route("**/hmrc-fake", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<h1>HMRC authorisation</h1>",
+    }),
+  );
+  await page.route("**/api/enrolments/mtd-landlords/connect", async (route) => {
     const request = route.request().postDataJSON() as { nino: string };
     if (request.nino !== "AB123456C") {
       await route.fulfill({
@@ -69,7 +77,14 @@ test("a new user can configure MTD for Landlords before connecting HMRC", async 
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ id: "enrolment-1" }),
+      body: JSON.stringify({
+        id: "enrolment-1",
+        status: "authorization_required",
+        authorizationUrl: new URL(
+          "/hmrc-fake",
+          route.request().url(),
+        ).toString(),
+      }),
     });
   });
 
@@ -84,6 +99,7 @@ test("a new user can configure MTD for Landlords before connecting HMRC", async 
   await page.getByRole("button", { name: "Set up" }).click();
   await page.getByLabel("National Insurance number").fill("invalid");
   await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Connect to HMRC" }).click();
   await expect(
     page.getByText("Provide a valid NINO", { exact: true }),
   ).toBeVisible();
@@ -101,7 +117,7 @@ test("a new user can configure MTD for Landlords before connecting HMRC", async 
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Connect to HMRC" }),
-  ).toHaveAttribute("type", "submit");
+  ).toHaveAttribute("type", "button");
   await expect(
     page.getByText(
       "Connect your HMRC account to retrieve your rental income reporting deadlines and submit Making Tax Digital updates.",
@@ -116,7 +132,12 @@ test("a new user can configure MTD for Landlords before connecting HMRC", async 
     page.getByRole("button", { name: "Go to dashboard" }),
   ).toHaveCount(0);
 
-  await page.reload();
+  await page.getByRole("button", { name: "Connect to HMRC" }).click();
+  await expect(page).toHaveURL(/\/hmrc-fake$/);
+  await expect(
+    page.getByRole("heading", { name: "HMRC authorisation" }),
+  ).toBeVisible();
+  await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Welcome to RealBalance" }),

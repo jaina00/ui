@@ -76,6 +76,24 @@ export function formatUkDate(value: string): string {
   }).format(date);
 }
 
+export function getBusinessDisplayName(
+  businessType: string,
+  tradingName?: string | null,
+): string {
+  switch (businessType) {
+    case "uk-property":
+      return "UK Property";
+    case "self-employment":
+      return tradingName?.trim() || "Self-employment";
+    case "foreign-property":
+      return "Foreign property";
+    case "property-unspecified":
+      return "Property";
+    default:
+      return businessType;
+  }
+}
+
 export function isOverdue(
   obligation: IncomeTaxObligation,
   today = getUkDateString(),

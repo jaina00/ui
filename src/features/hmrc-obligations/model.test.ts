@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   filterAndSortObligations,
+  getBusinessDisplayName,
   getCurrentUkTaxYear,
   getUkTaxYearRange,
   isOverdue,
@@ -75,5 +76,20 @@ describe("property obligation calculations", () => {
       toDate: "2027-04-05",
       label: "2026-27",
     });
+  });
+
+  it("uses trading names for self-employment and UK Property for landlords", () => {
+    expect(getBusinessDisplayName("self-employment", "Consulting")).toBe(
+      "Consulting",
+    );
+    expect(getBusinessDisplayName("self-employment", "  ")).toBe(
+      "Self-employment",
+    );
+    expect(getBusinessDisplayName("self-employment", null)).toBe(
+      "Self-employment",
+    );
+    expect(getBusinessDisplayName("uk-property", "Rental property")).toBe(
+      "UK Property",
+    );
   });
 });

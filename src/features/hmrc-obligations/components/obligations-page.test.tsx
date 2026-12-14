@@ -38,6 +38,7 @@ function mockPageFetch({
       taxEntityId: entityId,
       displayName: "Personal",
       serviceType: "mtd_income_tax",
+      configuredBusinessTypes: ["uk-property"],
       connected: true,
     },
   ],
@@ -50,6 +51,7 @@ function mockPageFetch({
     taxEntityId: string;
     displayName: string;
     serviceType: string;
+    configuredBusinessTypes: string[];
     connected?: boolean;
   }[];
   obligations?: unknown;
@@ -93,11 +95,14 @@ describe("MTD Income Tax onboarding and read-only view", () => {
         taxEntityId: entityId,
         displayName: "Personal",
         serviceType: "mtd_income_tax",
+        configuredBusinessTypes: ["uk-property"],
       },
     ];
     const fetchMock = mockPageFetch({ enrolments });
     fetchMock.mockImplementation(async (input) => {
-      if (String(input).includes(`/hmrc/enrolments/${enrolmentId}/obligations`)) {
+      if (
+        String(input).includes(`/hmrc/enrolments/${enrolmentId}/obligations`)
+      ) {
         return new Promise<Response>((resolve) => {
           resolveResponse = resolve;
         });
@@ -142,6 +147,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
           taxEntityId: entityId,
           displayName: "Personal",
           serviceType: "mtd_vat",
+          configuredBusinessTypes: [],
         },
       ],
     });
@@ -165,6 +171,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
           businessId: "XAIS12345678910",
           businessType: "uk-property",
           businessName: "Rental property",
+          tradingName: "Rental property",
         },
       ],
       obligations: [
@@ -193,9 +200,8 @@ describe("MTD Income Tax onboarding and read-only view", () => {
 
     renderPage();
 
-    expect(
-      (await screen.findAllByText("Rental property")).length,
-    ).toBeGreaterThan(0);
+    expect((await screen.findAllByText("UK Property")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Rental property")).not.toBeInTheDocument();
     expect(
       await screen.findByRole("cell", { name: "06/04/2026" }),
     ).toBeVisible();
@@ -229,7 +235,9 @@ describe("MTD Income Tax onboarding and read-only view", () => {
     const obligationsRequest = fetchMock.mock.calls.find(([url]) =>
       String(url).includes(`/hmrc/enrolments/${enrolmentId}/obligations`),
     );
-    expect(obligationsRequest?.[0]).toContain(`/enrolments/${enrolmentId}/obligations?`);
+    expect(obligationsRequest?.[0]).toContain(
+      `/enrolments/${enrolmentId}/obligations?`,
+    );
     expect(obligationsRequest?.[0]).not.toContain("enrolmentId=");
     expect(obligationsRequest?.[0]).toContain("fromDate=");
     expect(obligationsRequest?.[0]).toContain("toDate=");
@@ -244,6 +252,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
           taxEntityId: entityId,
           displayName: "Personal",
           serviceType: "mtd_income_tax",
+          configuredBusinessTypes: ["uk-property"],
           connected: false,
         },
       ],
@@ -288,6 +297,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
             taxEntityId: entityId,
             displayName: "Personal",
             serviceType: "mtd_income_tax",
+            configuredBusinessTypes: ["uk-property"],
             connected: true,
           },
         ]);
@@ -321,6 +331,7 @@ describe("MTD Income Tax onboarding and read-only view", () => {
           taxEntityId: entityId,
           displayName: "Personal",
           serviceType: "mtd_income_tax",
+          configuredBusinessTypes: ["uk-property"],
           connected: true,
         },
       ],

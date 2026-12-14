@@ -6,10 +6,13 @@ export function getHmrcEnrolments(): Promise<HmrcEnrolment[]> {
   return apiRequest<HmrcEnrolment[]>("hmrc/enrolments");
 }
 
-export function createMtdLandlordsService(
-  nino: string,
-): Promise<{ id: string }> {
-  return apiRequest<{ id: string }>("tax-services/mtd-landlords", {
+export type ConnectMtdResponse =
+  | { id: string; status: "authorization_required"; authorizationUrl: string }
+  | { id: string; status: "connected" }
+  | { id: string; status: "sync_failed"; error: string };
+
+export function connectMtdLandlords(nino: string): Promise<ConnectMtdResponse> {
+  return apiRequest<ConnectMtdResponse>("enrolments/mtd-landlords/connect", {
     method: "POST",
     body: JSON.stringify({ nino }),
   });
@@ -41,8 +44,7 @@ export function getHmrcObligations(
 }
 
 export function refreshHmrcEnrolment(enrolmentId: string): Promise<void> {
-  return apiRequest<void>(
-    `hmrc/enrolments/${enrolmentId}/refresh`,
-    { method: "POST" },
-  );
+  return apiRequest<void>(`hmrc/enrolments/${enrolmentId}/refresh`, {
+    method: "POST",
+  });
 }

@@ -20,6 +20,7 @@ import {
 import {
   filterAndSortObligations,
   formatUkDate,
+  getBusinessDisplayName,
   getCurrentUkTaxYear,
   getUkDateString,
   getUkTaxYearRange,
@@ -50,21 +51,6 @@ function getUkClockSnapshot() {
 
 function getServerUkClockSnapshot() {
   return "|";
-}
-
-function getBusinessTypeLabel(value: string) {
-  switch (value) {
-    case "uk-property":
-      return "UK property";
-    case "foreign-property":
-      return "Foreign property";
-    case "self-employment":
-      return "Self-employment";
-    case "property-unspecified":
-      return "Property";
-    default:
-      return value;
-  }
 }
 
 function getBusinessObligations(
@@ -103,7 +89,9 @@ export function ObligationsPage({
   });
   const enrolments =
     enrolmentsQuery.data?.filter(
-      ({ serviceType }) => serviceType === "mtd_income_tax",
+      ({ serviceType, configuredBusinessTypes }) =>
+        serviceType === "mtd_income_tax" &&
+        configuredBusinessTypes.includes("uk-property"),
     ) ?? [];
   const entityIds = [
     ...new Set(enrolments.map(({ taxEntityId }) => taxEntityId)),
@@ -420,14 +408,9 @@ export function ObligationsPage({
                                 />
                                 <div className="min-w-0">
                                   <p className="font-medium">
-                                    {business.businessName ??
-                                      getBusinessTypeLabel(
-                                        business.businessType,
-                                      )}
-                                  </p>
-                                  <p className="text-muted-foreground mt-1 text-sm">
-                                    {getBusinessTypeLabel(
+                                    {getBusinessDisplayName(
                                       business.businessType,
+                                      business.tradingName,
                                     )}
                                   </p>
                                   <p className="text-muted-foreground mt-1 text-xs break-all">
@@ -561,11 +544,12 @@ export function ObligationsPage({
                             <BusinessObligationGroup
                               key={`${group.businessType}-${group.businessId}`}
                               group={group}
-                              businessName={
+                              tradingName={
                                 businessesQuery.data?.find(
-                                  ({ businessId }) =>
-                                    businessId === group.businessId,
-                                )?.businessName
+                                  ({ businessId, businessType }) =>
+                                    businessId === group.businessId &&
+                                    businessType === group.businessType,
+                                )?.tradingName
                               }
                               today={today}
                             />
@@ -586,23 +570,23 @@ export function ObligationsPage({
 
 function BusinessObligationGroup({
   group,
-  businessName,
+  tradingName,
   today,
 }: {
   group: BusinessObligations;
-  businessName?: string | null;
+  tradingName?: string | null;
   today: string;
 }) {
   return (
     <section
-      aria-label={`${getBusinessTypeLabel(group.businessType)} reporting deadlines`}
+      aria-label={`${getBusinessDisplayName(group.businessType)} reporting deadlines`}
     >
       <div className="px-5 pt-5 sm:px-6">
         <h3 className="font-semibold">
-          {businessName ?? getBusinessTypeLabel(group.businessType)}
+          {getBusinessDisplayName(group.businessType, tradingName)}
         </h3>
         <p className="text-muted-foreground mt-1 text-xs">
-          {getBusinessTypeLabel(group.businessType)} · {group.businessId}
+          {getBusinessDisplayName(group.businessType)} · {group.businessId}
         </p>
       </div>
       <ObligationsTable obligations={group.obligations} today={today} />

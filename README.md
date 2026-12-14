@@ -54,4 +54,10 @@ HMRC tokens and the National Insurance number remain backend-only and are fetche
 
 The UI reads saved tax businesses from `GET /api/hmrc/enrolments/{enrolment_id}/businesses` and reporting deadlines from `GET /api/hmrc/enrolments/{enrolment_id}/obligations`. The obligations request accepts `fromDate`, `toDate`, and `typeOfBusiness` query filters. `POST /api/hmrc/enrolments/{enrolment_id}/refresh` synchronises both businesses and obligations from HMRC.
 
+Tax business responses include HMRC `businessId` and `tradingName`. Self-employment businesses use the trading name for display, falling back to “Self-employment”; UK property businesses display “UK Property”. Business and obligation matching continues to use the HMRC business ID.
+
+`GET /api/hmrc/enrolments` includes `configuredBusinessTypes` so the landlord UI is shown only for enrolments configured for UK property.
+
+Landlord onboarding uses `POST /api/enrolments/mtd-landlords/connect` with a NINO. The response includes an enrolment ID and a status: `authorization_required` with an HMRC URL, `connected`, or `sync_failed` with an error code. The self-employment connect endpoint is `POST /api/enrolments/mtd-self-employment/connect`; its frontend product remains Coming Soon. The standalone `POST /api/hmrc/oauth/start` remains available for reauthorisation.
+
 For backend sandbox testing, export `APP_ENV=DEV` (or `UAT`) and set `HMRC_API_BASE_URL=https://test-api.service.hmrc.gov.uk` in the Rust service environment. See `lp/.env.example` for the values; the Rust service does not load `.env` files automatically. In DEV and UAT, the backend sends `Gov-Test-Scenario: BUSINESS_AND_PROPERTY` when listing tax businesses and `Gov-Test-Scenario: DYNAMIC` when retrieving obligations, only to that exact HTTPS sandbox host. PROD and other HMRC hosts receive neither scenario header. No scenario setting is sent by the frontend.
