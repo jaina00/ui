@@ -6,12 +6,13 @@ import { getCurrentUser } from "./api";
 
 export const authenticatedUserQueryKey = ["auth", "me"] as const;
 
-export function useAuthenticatedUser() {
+export function useAuthenticatedUser(enabled = true) {
   const queryClient = useQueryClient();
   const previousUserId = useRef<string | null>(null);
   const query = useQuery({
     queryKey: authenticatedUserQueryKey,
     queryFn: getCurrentUser,
+    enabled,
     retry: false,
     staleTime: 30_000,
     refetchOnWindowFocus: true,

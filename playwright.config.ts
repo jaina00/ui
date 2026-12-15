@@ -7,6 +7,7 @@ export default defineConfig({
   },
   webServer: {
     command: "pnpm dev",
+    env: { INCOME_TAX_DASHBOARD_SOURCE: "real" },
     url: "http://localhost:3001",
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

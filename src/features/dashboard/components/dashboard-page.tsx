@@ -3,46 +3,54 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  BriefcaseBusiness,
-  CheckCircle2,
-  Clock3,
-  Ellipsis,
-  ListTodo,
-  RefreshCw,
-} from "lucide-react";
+import { BriefcaseBusiness, Ellipsis, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError } from "@/lib/api/client";
 import {
-  getHmrcBusinesses,
   refreshHmrcEnrolment,
   setManagedBusinesses,
 } from "@/features/hmrc-obligations/api";
-import { useHmrcEnrolments } from "@/features/hmrc-obligations/hooks/use-hmrc-enrolments";
-import { useHmrcObligations } from "@/features/hmrc-obligations/hooks/use-hmrc-obligations";
 import {
+  formatUkLongDate,
   getCurrentUkTaxYear,
   getUkDateString,
-  isOverdue,
+  getTaxYearForDate,
 } from "@/features/hmrc-obligations/model";
 import type {
   HmrcBusiness,
   HmrcEnrolment,
   IncomeTaxObligation,
 } from "@/features/hmrc-obligations/types";
-import { BusinessCard, businessDisplayName } from "./business-card";
+import { BusinessCard, compareBusinesses } from "./business-card";
+import { AttentionRequired } from "./attention-required";
 import { BusinessSelection } from "./business-selection";
 import { TaxServiceOnboarding } from "./tax-service-onboarding";
+import {
+  createMockIncomeTaxDashboardData,
+  type MockScenario,
+} from "../data/mock";
+import {
+  realIncomeTaxDashboardData,
+  type IncomeTaxDashboardDataProvider,
+} from "../data/provider";
 
 function ReconnectForm({
   enrolmentId,
   initial = false,
   resume = "sync",
+  disabled = false,
 }: {
   enrolmentId: string;
   initial?: boolean;
   resume?: "discover" | "sync" | "manage";
+  disabled?: boolean;
 }) {
+  if (disabled)
+    return (
+      <Button disabled>
+        {initial ? "Connect to HMRC" : "Reconnect to HMRC"}
+      </Button>
+    );
   return (
     <form action="/api/hmrc/oauth/start" method="post">
       <input type="hidden" name="enrolment_id" value={enrolmentId} />
@@ -75,52 +83,48 @@ function obligationsForBusiness(
   );
 }
 
-const businessTypeOrder: Record<HmrcBusiness["businessType"], number> = {
-  "uk-property": 0,
-  "foreign-property": 1,
-  "self-employment": 2,
-  "property-unspecified": 3,
-};
-
-function compareBusinesses(left: HmrcBusiness, right: HmrcBusiness): number {
-  return (
-    businessTypeOrder[left.businessType] -
-      businessTypeOrder[right.businessType] ||
-    businessDisplayName(left).localeCompare(
-      businessDisplayName(right),
-      "en-GB",
-      {
-        sensitivity: "base",
-      },
-    ) ||
-    left.businessId.localeCompare(right.businessId, "en-GB")
-  );
-}
-
 function IncomeTaxService({
   enrolment,
   resumeAction,
   onResumeComplete,
+  dataProvider,
 }: {
   enrolment: HmrcEnrolment;
   resumeAction?: "discover" | "sync" | "manage";
   onResumeComplete?: () => void;
+  dataProvider: IncomeTaxDashboardDataProvider;
 }) {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [managing, setManaging] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [selectedYear, setSelectedYear] = useState<string>();
   const resumed = useRef(false);
-  const taxYear = getCurrentUkTaxYear();
-  const today = getUkDateString();
+  const mockMode = dataProvider.mode === "mock";
+  const referenceDate = dataProvider.referenceDate
+    ? new Date(`${dataProvider.referenceDate}T12:00:00Z`)
+    : undefined;
+  const taxYear = getCurrentUkTaxYear(referenceDate);
+  const today = dataProvider.referenceDate ?? getUkDateString();
   const businessesQuery = useQuery({
-    queryKey: ["hmrc", "businesses", enrolment.id],
-    queryFn: () => getHmrcBusinesses(enrolment.id),
+    queryKey: mockMode
+      ? ["mock", "businesses", enrolment.id]
+      : ["hmrc", "businesses", enrolment.id],
+    queryFn: () => dataProvider.getBusinesses(enrolment.id),
     retry: false,
   });
-  const obligationsQuery = useHmrcObligations(taxYear, enrolment.id);
+  const obligationsQuery = useQuery({
+    queryKey: mockMode
+      ? ["mock", "obligations", enrolment.id]
+      : ["hmrc", "obligations", enrolment.id, "all"],
+    queryFn: () => dataProvider.getObligations(enrolment.id),
+    retry: false,
+  });
   const refreshMutation = useMutation({
-    mutationFn: () => refreshHmrcEnrolment(enrolment.id),
+    mutationFn: () =>
+      mockMode
+        ? Promise.reject(new Error("HMRC sync is unavailable in mock mode."))
+        : refreshHmrcEnrolment(enrolment.id),
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["hmrc", "enrolments"] }),
@@ -139,13 +143,18 @@ function IncomeTaxService({
     },
   });
   useEffect(() => {
-    if (resumeAction && !resumed.current) {
+    if (!mockMode && resumeAction && !resumed.current) {
       resumed.current = true;
       refreshMutation.mutate();
     }
-  }, [resumeAction, refreshMutation]);
+  }, [mockMode, resumeAction, refreshMutation]);
   const selectionMutation = useMutation({
-    mutationFn: (ids: string[]) => setManagedBusinesses(enrolment.id, ids),
+    mutationFn: (ids: string[]) =>
+      mockMode
+        ? Promise.reject(
+            new Error("Business changes are unavailable in mock mode."),
+          )
+        : setManagedBusinesses(enrolment.id, ids),
     onSuccess: async (result) => {
       setManaging(
         result.status === "sync_failed" &&
@@ -170,143 +179,148 @@ function IncomeTaxService({
     .filter((business) => !business.managed)
     .sort(compareBusinesses);
   const groups = obligationsQuery.data ?? [];
-  const managedObligations = managed.flatMap((business) =>
-    obligationsForBusiness(business, groups),
-  );
-  const open = managedObligations.filter((item) => item.status === "open");
-  const submitted = managedObligations.filter(
-    (item) => item.status === "fulfilled",
-  );
-  const overdueCount = open.filter((item) => isOverdue(item, today)).length;
-  const statistics = [
-    {
-      label: "Managed businesses",
-      value: String(managed.length),
-      icon: BriefcaseBusiness,
-      tone: "navy",
-    },
-    {
-      label: "Open obligations",
-      value: String(open.length),
-      icon: ListTodo,
-      tone: open.length > 0 ? "teal" : "navy",
-    },
-    {
-      label: "Overdue obligations",
-      value: String(overdueCount),
-      icon: Clock3,
-      tone: overdueCount > 0 ? "error" : "navy",
-    },
-    {
-      label: "Submitted obligations",
-      value: String(submitted.length),
-      icon: CheckCircle2,
-      tone: submitted.length > 0 ? "success" : "navy",
-    },
-  ] as const;
+  const availableYears = [
+    ...new Set(
+      managed.flatMap((business) =>
+        obligationsForBusiness(business, groups)
+          .map((item) => getTaxYearForDate(item.period_end))
+          .filter((year): year is string => year !== null),
+      ),
+    ),
+  ].sort((a, b) => b.localeCompare(a));
+  const activeYear =
+    selectedYear && availableYears.includes(selectedYear)
+      ? selectedYear
+      : availableYears.includes(taxYear)
+        ? taxYear
+        : (availableYears[0] ?? null);
   const reauthorizationRequired =
     (refreshMutation.error instanceof ApiRequestError &&
-      ["hmrc_reauthorization_required", "hmrc_account_not_connected"].includes(
-        refreshMutation.error.code ?? "",
-      )) ||
+      refreshMutation.error.code === "hmrc_reauthorization_required") ||
     (selectionMutation.error instanceof ApiRequestError &&
-      ["hmrc_reauthorization_required", "hmrc_account_not_connected"].includes(
-        selectionMutation.error.code ?? "",
-      )) ||
+      selectionMutation.error.code === "hmrc_reauthorization_required") ||
     (selectionMutation.data?.status === "sync_failed" &&
       selectionMutation.data.error === "hmrc_reauthorization_required");
+  const hmrcAccountNotConnected =
+    (refreshMutation.error instanceof ApiRequestError &&
+      refreshMutation.error.code === "hmrc_account_not_connected") ||
+    (selectionMutation.error instanceof ApiRequestError &&
+      selectionMutation.error.code === "hmrc_account_not_connected") ||
+    (selectionMutation.data?.status === "sync_failed" &&
+      selectionMutation.data.error === "hmrc_account_not_connected");
   const needsReauthorisation =
     reauthorizationRequired ||
-    (!enrolment.connected &&
+    (!hmrcAccountNotConnected &&
+      !enrolment.connected &&
       (businesses.length > 0 || enrolment.managementConfigured));
+  const connectionUsable =
+    enrolment.connected && !reauthorizationRequired && !hmrcAccountNotConnected;
   const initialDiscovery = resumeAction === "discover";
   const discoveryLoading =
     initialDiscovery && (refreshMutation.isIdle || refreshMutation.isPending);
   const discoveryFailed =
     initialDiscovery && refreshMutation.isError && !reauthorizationRequired;
+  const selectingBusinesses =
+    managing || (!enrolment.managementConfigured && businesses.length > 0);
+  const showActionMenu =
+    connectionUsable &&
+    !selectingBusinesses &&
+    !discoveryLoading &&
+    !discoveryFailed &&
+    !(refreshMutation.isPending && businesses.length === 0);
+  const showConnectionAction = !connectionUsable && !businessesQuery.isPending;
 
   return (
-    <section className="bg-card overflow-visible rounded-2xl border p-6 sm:p-8">
-      <div className="bg-brand-navy -mx-6 -mt-6 flex flex-wrap items-start justify-between gap-5 rounded-t-2xl px-6 py-6 text-white sm:-mx-8 sm:-mt-8 sm:px-8">
+    <section className="min-w-0">
+      <div className="bg-brand-navy flex flex-wrap items-center justify-between gap-3 rounded-2xl px-6 py-4 text-white sm:px-8 sm:py-5">
         <div className="min-w-0">
-          <h2 className="text-sm font-medium text-white/80">
-            Making Tax Digital for Income Tax
-          </h2>
-          <p className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h2 className="text-xs font-medium text-white/80">Taxpayer</h2>
+          <p className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
             {enrolment.displayName}
           </p>
-          <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1.5 text-sm">
-            <span
-              aria-hidden="true"
-              className={`size-2.5 rounded-full ${enrolment.connected && !reauthorizationRequired ? "bg-success" : "bg-warning"}`}
-            />
-            HMRC connection:{" "}
-            {enrolment.connected && !reauthorizationRequired
-              ? "Connected"
-              : "Reconnection required"}
-          </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {enrolment.connected && !reauthorizationRequired ? (
-            <div className="relative">
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                className="border-white/30 bg-transparent text-white hover:border-white hover:bg-white/10 hover:text-white"
-                aria-label="Income Tax actions"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen((open) => !open)}
-              >
-                <Ellipsis aria-hidden="true" className="size-5" />
-              </Button>
-              {menuOpen && (
-                <div
-                  role="menu"
-                  className="bg-card text-foreground absolute right-0 z-10 mt-2 min-w-48 rounded-lg border p-1 shadow-sm"
+        {(showActionMenu || showConnectionAction) && (
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+            {showActionMenu ? (
+              <div className="relative">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  className="border-white/30 bg-transparent text-white hover:border-white hover:bg-white/10 hover:text-white"
+                  aria-label="Income Tax actions"
+                  aria-expanded={menuOpen}
+                  onClick={() => setMenuOpen((open) => !open)}
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="hover:bg-muted focus-visible:bg-muted focus-visible:outline-ring flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm"
-                    disabled={refreshMutation.isPending}
-                    onClick={() => {
-                      setMenuOpen(false);
-                      refreshMutation.mutate();
-                    }}
+                  <Ellipsis aria-hidden="true" className="size-5" />
+                </Button>
+                {menuOpen && (
+                  <div
+                    role="menu"
+                    className="bg-card text-foreground absolute right-0 z-10 mt-2 min-w-48 rounded-lg border p-1 shadow-sm"
                   >
-                    <RefreshCw aria-hidden="true" className="size-4" />
-                    Sync with HMRC
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="hover:bg-muted focus-visible:bg-muted focus-visible:outline-ring flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      setManaging(true);
-                    }}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="hover:bg-muted focus-visible:bg-muted focus-visible:outline-ring flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm"
+                      disabled={mockMode || refreshMutation.isPending}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        if (!mockMode) refreshMutation.mutate();
+                      }}
+                    >
+                      <RefreshCw aria-hidden="true" className="size-4" />
+                      Sync with HMRC
+                    </button>
+                    {businesses.length > 0 && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="hover:bg-muted focus-visible:bg-muted focus-visible:outline-ring flex w-full items-center gap-2 rounded px-3 py-2 text-left text-sm"
+                        disabled={mockMode}
+                        onClick={() => {
+                          setMenuOpen(false);
+                          if (!mockMode) setManaging(true);
+                        }}
+                      >
+                        <BriefcaseBusiness
+                          aria-hidden="true"
+                          className="size-4"
+                        />
+                        Manage businesses
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : showConnectionAction ? (
+              <div className="flex flex-wrap items-center gap-3">
+                {needsReauthorisation && (
+                  <p
+                    role="alert"
+                    className="max-w-48 text-xs leading-5 text-white/85"
                   >
-                    <BriefcaseBusiness aria-hidden="true" className="size-4" />
-                    Manage businesses
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <ReconnectForm
-              enrolmentId={enrolment.id}
-              initial={businesses.length === 0}
-              resume={
-                initialDiscovery
-                  ? "discover"
-                  : managing || selectionMutation.data?.status === "sync_failed"
-                    ? "manage"
-                    : "sync"
-              }
-            />
-          )}
-        </div>
+                    HMRC access needs to be renewed. Your saved data remains
+                    available.
+                  </p>
+                )}
+                <ReconnectForm
+                  enrolmentId={enrolment.id}
+                  disabled={mockMode}
+                  initial={!needsReauthorisation}
+                  resume={
+                    initialDiscovery
+                      ? "discover"
+                      : managing ||
+                          selectionMutation.data?.status === "sync_failed"
+                        ? "manage"
+                        : "sync"
+                  }
+                />
+              </div>
+            ) : null}
+          </div>
+        )}
       </div>
 
       {discoveryLoading && (
@@ -351,17 +365,12 @@ function IncomeTaxService({
             {refreshMutation.error.message}
           </p>
         )}
-      {reauthorizationRequired && (
-        <p role="alert" className="text-destructive mt-5">
-          Reconnect to HMRC to continue. Your business selection is saved.
-        </p>
-      )}
       {enrolment.managementConfigured &&
         enrolment.obligationSyncStatus !== "succeeded" && (
           <p role="alert" className="mt-5 rounded-lg border p-4">
             {enrolment.obligationSyncStatus === "failed"
-              ? "Reporting deadline synchronisation failed. Your selection was saved; refresh to retry."
-              : "Reporting deadline synchronisation is pending. Refresh to retry."}
+              ? "Could not synchronise returns. Your selection was saved; refresh to retry."
+              : "Returns synchronisation is pending. Refresh to retry."}
           </p>
         )}
       {selectionMutation.error && (
@@ -371,8 +380,8 @@ function IncomeTaxService({
       )}
       {selectionMutation.data?.status === "sync_failed" && (
         <p role="alert" className="text-destructive mt-4">
-          Your selection was saved, but reporting deadlines could not be
-          synchronised. Refresh to retry.
+          Your selection was saved, but returns could not be synchronised.
+          Refresh to retry.
         </p>
       )}
       {discoveryLoading ||
@@ -387,13 +396,13 @@ function IncomeTaxService({
         <p role="alert" className="text-destructive mt-6">
           Could not load HMRC businesses. Try refreshing.
         </p>
-      ) : !enrolment.connected && managed.length === 0 ? (
+      ) : !connectionUsable && managed.length === 0 ? (
         <p className="mt-6">
-          Connect to HMRC to verify your registered Income Tax businesses. Any
-          saved businesses remain available after reconnection.
+          {needsReauthorisation
+            ? "Your saved businesses remain available. Reconnect to HMRC to continue."
+            : "Connect to HMRC to verify your registered Income Tax businesses."}
         </p>
-      ) : managing ||
-        (!enrolment.managementConfigured && businesses.length > 0) ? (
+      ) : selectingBusinesses ? (
         <div className="mt-6">
           <BusinessSelection
             businesses={businesses}
@@ -416,24 +425,44 @@ function IncomeTaxService({
         </p>
       ) : (
         <>
-          <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {statistics.map(({ label, value, icon: Icon, tone }) => (
-              <div key={label} className="bg-background rounded-xl p-4">
-                <span
-                  className={`flex size-9 items-center justify-center rounded-lg ${tone === "warning" ? "bg-warning/10 text-warning" : tone === "success" ? "bg-success/10 text-success" : tone === "teal" ? "bg-brand-teal/10 text-primary" : "bg-brand-navy/10 text-brand-navy"}`}
+          {obligationsQuery.isError && (
+            <p role="alert" className="text-destructive mt-6">
+              Could not load saved reporting data. Try refreshing.
+            </p>
+          )}
+          <AttentionRequired
+            businesses={managed}
+            groups={groups}
+            enrolmentId={enrolment.id}
+            today={today}
+            interactive={!mockMode}
+          />
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+            <h3 className="text-brand-navy text-xl font-semibold">
+              Managed businesses
+            </h3>
+            {availableYears.length === 1 ? (
+              <span className="text-muted-foreground text-sm">
+                Tax year {activeYear?.replace("-", "–")}
+              </span>
+            ) : availableYears.length > 1 ? (
+              <label className="text-muted-foreground flex items-center gap-2 text-sm">
+                Tax year{" "}
+                <select
+                  aria-label="Tax year"
+                  className="bg-card text-foreground rounded-md border px-3 py-1.5"
+                  value={activeYear ?? ""}
+                  onChange={(event) => setSelectedYear(event.target.value)}
                 >
-                  <Icon aria-hidden="true" className="size-4" />
-                </span>
-                <p className="text-muted-foreground mt-3 text-sm">{label}</p>
-                <p className="text-brand-navy mt-1 text-2xl font-semibold tabular-nums">
-                  {value}
-                </p>
-              </div>
-            ))}
+                  {availableYears.map((year) => (
+                    <option key={year} value={year}>
+                      {year.replace("-", "–")}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
           </div>
-          <h3 className="text-brand-navy mt-8 text-xl font-semibold">
-            Managed businesses
-          </h3>
           {managed.length === 0 ? (
             <p className="mt-3">No businesses are managed yet.</p>
           ) : (
@@ -445,31 +474,34 @@ function IncomeTaxService({
                   managed
                   obligations={obligationsForBusiness(business, groups)}
                   today={today}
-                  href={`/hmrc/obligations?enrolmentId=${encodeURIComponent(enrolment.id)}&businessId=${encodeURIComponent(business.id)}`}
+                  taxYear={activeYear}
+                  href={`/hmrc/obligations?enrolmentId=${encodeURIComponent(enrolment.id)}&businessId=${encodeURIComponent(business.id)}${activeYear ? `&taxYear=${encodeURIComponent(activeYear)}` : ""}`}
+                  interactive={!mockMode}
                 />
               ))}
             </div>
           )}
-          <h3 className="text-brand-navy mt-8 text-xl font-semibold">
-            Other HMRC businesses
-          </h3>
-          <p className="text-muted-foreground mt-2 text-sm">
-            These businesses are registered with HMRC but are not currently
-            managed through RealBalance.
-          </p>
-          {unmanaged.length === 0 ? (
-            <p className="mt-3">No other businesses were returned by HMRC.</p>
-          ) : (
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              {unmanaged.map((business) => (
-                <BusinessCard
-                  key={business.id}
-                  business={business}
-                  managed={false}
-                  onSetUp={() => setManaging(true)}
-                />
-              ))}
-            </div>
+          {unmanaged.length > 0 && (
+            <section className="mt-8">
+              <h3 className="text-brand-navy text-xl font-semibold">
+                Other HMRC businesses
+              </h3>
+              <p className="text-muted-foreground mt-2 text-sm">
+                Businesses registered with HMRC that you are not currently
+                managing through RealBalance.
+              </p>
+              <div className="mt-4 grid gap-3">
+                {unmanaged.map((business) => (
+                  <BusinessCard
+                    key={business.id}
+                    business={business}
+                    managed={false}
+                    onSetUp={() => setManaging(true)}
+                    interactive={!mockMode}
+                  />
+                ))}
+              </div>
+            </section>
           )}
         </>
       )}
@@ -481,20 +513,32 @@ export function DashboardPage({
   initialCallbackStatus,
   initialEnrolmentId,
   initialResume,
+  mockScenario,
 }: {
   initialCallbackStatus?: "connected" | "failed";
   initialEnrolmentId?: string;
   initialResume?: "discover" | "sync" | "manage";
+  mockScenario?: MockScenario;
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const enrolmentsQuery = useHmrcEnrolments();
-  const [showOnboarding, setShowOnboarding] = useState(false);
+  const dataProvider = useState(() =>
+    mockScenario
+      ? createMockIncomeTaxDashboardData(mockScenario)
+      : realIncomeTaxDashboardData,
+  )[0];
+  const enrolmentsQuery = useQuery({
+    queryKey:
+      dataProvider.mode === "mock"
+        ? ["mock", "enrolments"]
+        : ["hmrc", "enrolments"],
+    queryFn: dataProvider.getEnrolments,
+    retry: false,
+  });
   const [localDiscoveryId, setLocalDiscoveryId] = useState<string>();
 
   async function connected(id: string) {
     setLocalDiscoveryId(id);
-    setShowOnboarding(false);
     router.push(
       `/dashboard?hmrc=connected&enrolmentId=${encodeURIComponent(id)}&resume=discover`,
     );
@@ -519,38 +563,35 @@ export function DashboardPage({
   const enrolments = (enrolmentsQuery.data ?? []).filter(
     (enrolment) => enrolment.serviceType === "mtd_income_tax",
   );
-  if (showOnboarding || enrolments.length === 0)
+  if (enrolments.length === 0)
     return <TaxServiceOnboarding onConnected={(id) => void connected(id)} />;
 
   return (
     <main className="min-h-dvh px-4 py-8 sm:px-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <header className="flex flex-wrap items-center justify-between gap-4">
+        <header>
           <h1 className="text-brand-navy text-3xl font-semibold tracking-tight">
-            Income Tax dashboard
+            MTD for Income Tax
           </h1>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setShowOnboarding(true)}
-          >
-            Add Income Tax taxpayer
-          </Button>
         </header>
-        {initialCallbackStatus === "connected" &&
-          initialResume !== "discover" && (
-            <p role="status">HMRC connected successfully.</p>
-          )}
-        {initialCallbackStatus === "failed" && (
+        {dataProvider.mode === "mock" && (
+          <p className="text-muted-foreground text-xs" role="status">
+            Development preview · {mockScenario} scenario ·{" "}
+            {formatUkLongDate(dataProvider.referenceDate ?? "")}
+          </p>
+        )}
+        {initialCallbackStatus === "failed" && dataProvider.mode === "real" && (
           <p role="alert">
-            HMRC authorisation was not completed. Reconnect to continue.
+            HMRC authorisation was not completed. Complete it to continue.
           </p>
         )}
         {enrolments.map((enrolment) => (
           <IncomeTaxService
             key={enrolment.id}
             enrolment={enrolment}
+            dataProvider={dataProvider}
             resumeAction={
+              dataProvider.mode === "real" &&
               enrolment.id === (initialEnrolmentId ?? localDiscoveryId)
                 ? (initialResume ?? "discover")
                 : undefined

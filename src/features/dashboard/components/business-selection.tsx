@@ -2,8 +2,50 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { getBusinessDisplayName } from "@/features/hmrc-obligations/model";
 import type { HmrcBusiness } from "@/features/hmrc-obligations/types";
+import {
+  BusinessIdentity,
+  BusinessIdPopover,
+  compareBusinesses,
+} from "./business-card";
+
+function SelectionCard({
+  business,
+  selected,
+  onToggle,
+}: {
+  business: HmrcBusiness;
+  selected: boolean;
+  onToggle?: () => void;
+}) {
+  const Content = onToggle ? "label" : "div";
+
+  return (
+    <div
+      className={`flex min-w-0 items-start rounded-xl border ${selected ? "border-brand-teal bg-brand-teal/10" : "border-border bg-card"}`}
+    >
+      <Content
+        className={`flex min-w-0 flex-1 items-start gap-3 p-3 ${onToggle ? "cursor-pointer" : ""}`}
+      >
+        {onToggle && (
+          <input
+            type="checkbox"
+            className="accent-primary focus-visible:ring-ring mt-3 size-4 shrink-0 focus-visible:ring-2"
+            checked={selected}
+            onChange={onToggle}
+          />
+        )}
+        <BusinessIdentity
+          business={business}
+          status={business.managed ? "Currently managed" : "Not managed"}
+        />
+      </Content>
+      <div className="p-2">
+        <BusinessIdPopover business={business} />
+      </div>
+    </div>
+  );
+}
 
 export function BusinessSelection({
   businesses,
@@ -20,97 +62,92 @@ export function BusinessSelection({
       .map((business) => business.id),
   );
   const [reviewing, setReviewing] = useState(false);
+  const orderedBusinesses = [...businesses].sort(compareBusinesses);
+  const hasChanges = businesses.some(
+    (business) => business.managed !== selectedIds.includes(business.id),
+  );
+  const selectionSummary = `${selectedIds.length} of ${businesses.length} ${businesses.length === 1 ? "business" : "businesses"} selected`;
+
+  function toggleBusiness(id: string) {
+    setSelectedIds((current) =>
+      current.includes(id)
+        ? current.filter((selectedId) => selectedId !== id)
+        : [...current, id],
+    );
+  }
 
   return (
-    <section className="mx-auto max-w-3xl py-2">
-      <h2 className="text-brand-navy text-2xl font-semibold">
-        {reviewing ? "Review your businesses" : "Choose businesses to manage"}
+    <section className="mx-auto max-w-3xl py-1">
+      <h2 className="text-brand-navy text-xl font-semibold">
+        {reviewing ? "Review your businesses" : "Manage businesses"}
       </h2>
-      <p className="text-muted-foreground mt-2">
+      <p className="text-muted-foreground mt-1 text-sm">
         {reviewing
           ? "Confirm the businesses RealBalance should manage. You can change this later."
-          : businesses.some((business) => business.managed)
-            ? "Review the businesses you manage and select any others you want to add."
-            : "Select individual businesses registered with HMRC. None are selected automatically."}
+          : "Choose which businesses you want to manage through RealBalance."}
       </p>
+
       {reviewing ? (
-        <div className="mt-6 space-y-3">
+        <div className="mt-4 space-y-2">
           {selectedIds.length === 0 ? (
-            <p>No businesses will be managed.</p>
+            <p className="bg-background rounded-xl p-4 text-sm">
+              No businesses will be managed.
+            </p>
           ) : (
-            businesses
+            orderedBusinesses
               .filter((business) => selectedIds.includes(business.id))
               .map((business) => (
-                <p key={business.id}>
-                  {getBusinessDisplayName(
-                    business.businessType,
-                    business.tradingName,
-                  )}{" "}
-                  · {business.businessId}
-                </p>
+                <SelectionCard key={business.id} business={business} selected />
               ))
           )}
         </div>
       ) : (
-        <fieldset className="mt-6 space-y-3">
+        <fieldset className="mt-4 space-y-2">
           <legend className="sr-only">Businesses to manage</legend>
-          {businesses.map((business) => (
-            <label
+          {orderedBusinesses.map((business) => (
+            <SelectionCard
               key={business.id}
-              className="hover:border-brand-teal focus-within:border-brand-teal flex gap-3 rounded-xl border p-4"
-            >
-              <input
-                type="checkbox"
-                className="accent-primary mt-0.5 size-4 shrink-0"
-                checked={selectedIds.includes(business.id)}
-                onChange={(event) =>
-                  setSelectedIds((current) =>
-                    event.target.checked
-                      ? [...current, business.id]
-                      : current.filter((id) => id !== business.id),
-                  )
-                }
-              />
-              <span>
-                <span className="block font-medium">
-                  {getBusinessDisplayName(
-                    business.businessType,
-                    business.tradingName,
-                  )}
-                </span>
-                <span className="text-muted-foreground block text-sm">
-                  {getBusinessDisplayName(business.businessType)} ·{" "}
-                  {business.businessId}
-                </span>
-              </span>
-            </label>
+              business={business}
+              selected={selectedIds.includes(business.id)}
+              onToggle={() => toggleBusiness(business.id)}
+            />
           ))}
         </fieldset>
       )}
-      <div className="mt-6 flex flex-wrap gap-3">
-        {reviewing ? (
-          <>
-            <Button type="button" onClick={() => onConfirm(selectedIds)}>
-              Confirm selection
+
+      <div className="mt-5 flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <p role="status" className="text-muted-foreground text-sm">
+          {selectionSummary}
+        </p>
+        <div className="flex flex-wrap justify-end gap-2 sm:ml-auto">
+          {onCancel && (
+            <Button type="button" variant="outline" onClick={onCancel}>
+              Cancel
             </Button>
+          )}
+          {reviewing ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setReviewing(false)}
+              >
+                Change selection
+              </Button>
+              <Button type="button" onClick={() => onConfirm(selectedIds)}>
+                Confirm selection
+              </Button>
+            </>
+          ) : (
             <Button
               type="button"
-              variant="outline"
-              onClick={() => setReviewing(false)}
+              disabled={!hasChanges}
+              onClick={() => setReviewing(true)}
             >
-              Change selection
+              Review selection
             </Button>
-          </>
-        ) : (
-          <Button type="button" onClick={() => setReviewing(true)}>
-            Review selection
-          </Button>
-        )}
-        {onCancel && (
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
+          )}
+        </div>
       </div>
     </section>
   );

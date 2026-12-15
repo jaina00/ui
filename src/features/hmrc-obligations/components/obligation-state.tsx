@@ -33,8 +33,8 @@ export function ConnectionForm({
           </h2>
           <p className="text-muted-foreground mt-2 max-w-2xl text-sm leading-6">
             {expired
-              ? "Reconnect your HMRC account to refresh your reporting deadlines."
-              : "Connect your HMRC account to retrieve your reporting deadlines."}
+              ? "Reconnect your HMRC account to refresh your returns."
+              : "Connect your HMRC account to retrieve your returns."}
           </p>
         </div>
       </div>
@@ -92,12 +92,10 @@ export function ObligationErrorState({
           className="text-destructive mt-0.5 size-5 shrink-0"
         />
         <div>
-          <h2 className="font-semibold">
-            Couldn&apos;t refresh reporting deadlines
-          </h2>
+          <h2 className="font-semibold">Couldn&apos;t refresh returns</h2>
           <p className="text-muted-foreground mt-1 text-sm leading-6">
             {error.message ||
-              "There was a problem refreshing your reporting deadlines from HMRC."}
+              "There was a problem refreshing your returns from HMRC."}
           </p>
         </div>
       </div>

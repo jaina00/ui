@@ -76,6 +76,70 @@ export function formatUkDate(value: string): string {
   }).format(date);
 }
 
+export const DUE_SOON_DAYS = 30;
+
+export type QuarterlyStatus =
+  "submitted" | "overdue" | "due-today" | "due-soon" | "upcoming" | "unknown";
+
+function calendarDay(value: string): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const day = Date.parse(`${value}T12:00:00Z`);
+  return Number.isNaN(day) || new Date(day).toISOString().slice(0, 10) !== value
+    ? null
+    : day / 86_400_000;
+}
+
+export function daysUntilDeadline(
+  dueDate: string,
+  today = getUkDateString(),
+): number | null {
+  const due = calendarDay(dueDate);
+  const current = calendarDay(today);
+  return due === null || current === null ? null : due - current;
+}
+
+export function getQuarterlyStatus(
+  obligation: IncomeTaxObligation | undefined,
+  today = getUkDateString(),
+): QuarterlyStatus {
+  if (!obligation) return "unknown";
+  if (obligation.status === "fulfilled") return "submitted";
+  if (obligation.status !== "open") return "unknown";
+  const days = daysUntilDeadline(obligation.due_date, today);
+  if (days === null) return "unknown";
+  if (days < 0) return "overdue";
+  if (days === 0) return "due-today";
+  if (days <= DUE_SOON_DAYS) return "due-soon";
+  return "upcoming";
+}
+
+export function formatUkLongDate(value: string): string {
+  if (calendarDay(value) === null) return value;
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(new Date(`${value}T12:00:00Z`));
+}
+
+export function getTaxYearForDate(value: string): string | null {
+  if (calendarDay(value) === null) return null;
+  const year = Number(value.slice(0, 4));
+  const start = value.slice(5) >= "04-06" ? year : year - 1;
+  return `${start}-${String(start + 1).slice(-2)}`;
+}
+
+// HMRC permits standard and calendar update periods. Both map to the same four quarters.
+export function getQuarterForPeriodEnd(value: string): 1 | 2 | 3 | 4 | null {
+  const end = value.slice(5);
+  if (end === "07-05" || end === "06-30") return 1;
+  if (end === "10-05" || end === "09-30") return 2;
+  if (end === "01-05" || end === "12-31") return 3;
+  if (end === "04-05" || end === "03-31") return 4;
+  return null;
+}
+
 export function getBusinessDisplayName(
   businessType: string,
   tradingName?: string | null,

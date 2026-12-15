@@ -77,6 +77,10 @@ describe("authenticated dashboard layout", () => {
       await screen.findByRole("heading", { name: "Protected content" }),
     ).toBeVisible();
     expect(screen.getByText("Person")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Returns" })).toHaveAttribute(
+      "href",
+      "/hmrc/obligations",
+    );
   });
 
   it("redirects invalid sessions to login with the requested internal page", async () => {

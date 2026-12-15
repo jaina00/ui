@@ -20,10 +20,22 @@ function LoadingAuth() {
   );
 }
 
-export function DashboardLayout({ children }: { children: ReactNode }) {
-  const { data: user, error, isPending, refetch } = useAuthenticatedUser();
-  const queryClient = useQueryClient();
+export function DashboardLayout({
+  children,
+  dashboardPreview = false,
+}: {
+  children: ReactNode;
+  dashboardPreview?: boolean;
+}) {
   const pathname = usePathname();
+  const preview = dashboardPreview && pathname === "/dashboard";
+  const {
+    data: user,
+    error,
+    isPending,
+    refetch,
+  } = useAuthenticatedUser(!preview);
+  const queryClient = useQueryClient();
   const router = useRouter();
   const logoutMutation = useMutation({
     mutationFn: logout,
@@ -34,17 +46,20 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
-    if (error instanceof ApiRequestError && error.status === 401) {
+    if (!preview && error instanceof ApiRequestError && error.status === 401) {
       const returnTo = `${window.location.pathname}${window.location.search}`;
       router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
     }
-  }, [error, router]);
+  }, [error, preview, router]);
 
-  if (isPending || (error instanceof ApiRequestError && error.status === 401)) {
+  if (
+    !preview &&
+    (isPending || (error instanceof ApiRequestError && error.status === 401))
+  ) {
     return <LoadingAuth />;
   }
 
-  if (error || !user) {
+  if (!preview && (error || !user)) {
     return (
       <main className="flex min-h-dvh items-center justify-center px-4">
         <section
@@ -82,23 +97,25 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             aria-current={pathname === "/hmrc/obligations" ? "page" : undefined}
             className="text-sm text-white/80 hover:text-white aria-[current=page]:text-white aria-[current=page]:underline"
           >
-            Reporting deadlines
+            Returns
           </Link>
         </nav>
-        <div className="flex items-center gap-3">
-          <span className="hidden text-sm text-white/80 sm:inline">
-            {user.display_name || user.email}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            className="border-white/30 bg-transparent text-white hover:border-white hover:bg-white/10 hover:text-white"
-            disabled={logoutMutation.isPending}
-            onClick={() => logoutMutation.mutate()}
-          >
-            {logoutMutation.isPending ? "Signing out..." : "Sign out"}
-          </Button>
-        </div>
+        {!preview && (
+          <div className="flex items-center gap-3">
+            <span className="hidden text-sm text-white/80 sm:inline">
+              {user?.display_name || user?.email}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-white/30 bg-transparent text-white hover:border-white hover:bg-white/10 hover:text-white"
+              disabled={logoutMutation.isPending}
+              onClick={() => logoutMutation.mutate()}
+            >
+              {logoutMutation.isPending ? "Signing out..." : "Sign out"}
+            </Button>
+          </div>
+        )}
       </header>
       {logoutMutation.error && (
         <p
