@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { ApiRequestError } from "@/lib/api/client";
 import {
   getHmrcBusinesses,
   getHmrcEnrolments,
@@ -17,17 +19,21 @@ import {
 } from "../model";
 import { useHmrcObligations } from "../hooks/use-hmrc-obligations";
 import type { ObligationFilter } from "../types";
-import { ObligationsLoadingState } from "./obligation-state";
+import { ConnectionForm, ObligationsLoadingState } from "./obligation-state";
 import { ObligationsTable } from "./obligations-table";
 
 export function ObligationsPage({
   initialEnrolmentId,
   initialBusinessId,
+  initialResumeSync = false,
 }: {
   initialEnrolmentId?: string;
   initialBusinessId?: string;
+  initialResumeSync?: boolean;
 }) {
   const queryClient = useQueryClient();
+  const router = useRouter();
+  const resumed = useRef(false);
   const [enrolmentChoice, setEnrolmentChoice] = useState(
     initialEnrolmentId ?? "",
   );
@@ -56,7 +62,7 @@ export function ObligationsPage({
   const obligationsQuery = useHmrcObligations(taxYear, enrolmentId);
   const refreshMutation = useMutation({
     mutationFn: () => refreshHmrcEnrolment(enrolmentId),
-    onSettled: async () => {
+    onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: ["hmrc", "businesses", enrolmentId],
@@ -66,8 +72,25 @@ export function ObligationsPage({
         }),
         queryClient.invalidateQueries({ queryKey: ["hmrc", "enrolments"] }),
       ]);
+      if (initialResumeSync)
+        router.replace(
+          `/hmrc/obligations?enrolmentId=${encodeURIComponent(enrolmentId)}${initialBusinessId ? `&businessId=${encodeURIComponent(initialBusinessId)}` : ""}`,
+          { scroll: false },
+        );
     },
   });
+  useEffect(() => {
+    if (initialResumeSync && enrolmentId && !resumed.current) {
+      resumed.current = true;
+      refreshMutation.mutate();
+    }
+  }, [initialResumeSync, enrolmentId, refreshMutation]);
+  const reauthorisationRequired =
+    refreshMutation.error instanceof ApiRequestError &&
+    ["hmrc_reauthorization_required", "hmrc_account_not_connected"].includes(
+      refreshMutation.error.code ?? "",
+    );
+  const returnTo = `/hmrc/obligations?enrolmentId=${encodeURIComponent(enrolmentId)}${businessChoice ? `&businessId=${encodeURIComponent(businessChoice)}` : ""}&resume=sync`;
   const businesses = businessesQuery.data ?? [];
   const managed = businesses.filter((business) => business.managed);
   const selectedBusiness = businesses.find(
@@ -203,6 +226,13 @@ export function ObligationsPage({
                 available.
               </p>
             )}
+            {(!enrolment?.connected || reauthorisationRequired) && (
+              <ConnectionForm
+                enrolmentId={enrolmentId}
+                expired={reauthorisationRequired}
+                returnTo={returnTo}
+              />
+            )}
             {enrolment?.connected && (
               <Button
                 type="button"
@@ -215,7 +245,7 @@ export function ObligationsPage({
                   : "Refresh from HMRC"}
               </Button>
             )}
-            {refreshMutation.error && (
+            {refreshMutation.error && !reauthorisationRequired && (
               <p role="alert" className="text-destructive">
                 {refreshMutation.error.message}
               </p>

@@ -13,10 +13,8 @@ export interface HmrcEnrolment {
   taxEntityId: string;
   displayName: string;
   serviceType: "mtd_income_tax" | "mtd_vat" | "paye" | "corporation_tax";
-  businessDiscoveryStatus: "not_attempted" | "failed" | "succeeded";
   managementConfigured: boolean;
   obligationSyncStatus: "pending" | "failed" | "succeeded";
-  legacyBusinessTypes: string[];
   connected: boolean;
 }
 
