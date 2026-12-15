@@ -22,8 +22,8 @@ export function BusinessSelection({
   const [reviewing, setReviewing] = useState(false);
 
   return (
-    <section className="bg-card mx-auto max-w-3xl rounded-2xl border p-6 sm:p-8">
-      <h2 className="text-2xl font-semibold">
+    <section className="mx-auto max-w-3xl py-2">
+      <h2 className="text-brand-navy text-2xl font-semibold">
         {reviewing ? "Review your businesses" : "Choose businesses to manage"}
       </h2>
       <p className="text-muted-foreground mt-2">
@@ -57,10 +57,11 @@ export function BusinessSelection({
           {businesses.map((business) => (
             <label
               key={business.id}
-              className="flex gap-3 rounded-lg border p-4"
+              className="hover:border-brand-teal focus-within:border-brand-teal flex gap-3 rounded-xl border p-4"
             >
               <input
                 type="checkbox"
+                className="accent-primary mt-0.5 size-4 shrink-0"
                 checked={selectedIds.includes(business.id)}
                 onChange={(event) =>
                   setSelectedIds((current) =>

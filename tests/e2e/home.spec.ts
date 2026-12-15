@@ -13,6 +13,7 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
   page,
 }) => {
   let connected = false;
+  let refreshCount = 0;
   let selected: string[] = [];
   const enrolmentId = "11111111-1111-4111-8111-111111111111";
   const businessId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -39,11 +40,9 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
                 taxEntityId: "entity-1",
                 displayName: "Alex",
                 serviceType: "mtd_income_tax",
-                businessDiscoveryStatus: "succeeded",
                 managementConfigured: selected.length > 0,
                 obligationSyncStatus:
                   selected.length > 0 ? "succeeded" : "pending",
-                legacyBusinessTypes: [],
                 connected: true,
               },
             ]
@@ -102,6 +101,14 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
       });
     },
   );
+  await page.route(
+    `**/api/hmrc/enrolments/${enrolmentId}/refresh`,
+    async (route) => {
+      refreshCount += 1;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await route.fulfill({ status: 204 });
+    },
+  );
   await page.goto("/dashboard");
   await expect(
     page.getByRole("heading", { name: "Choose a tax service" }),
@@ -110,10 +117,13 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
   await page.getByLabel("National Insurance number").fill("ab123456c");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: "Connect to HMRC" }).click();
+  await expect(page.getByText("We're getting things ready")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Choose businesses to manage" }),
   ).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
   await page.reload();
+  expect(refreshCount).toBe(1);
   const checkbox = page.getByRole("checkbox", { name: /Alpha Studio/ });
   await expect(checkbox).not.toBeChecked();
   await checkbox.check();
@@ -123,4 +133,20 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
     page.getByRole("heading", { name: "Managed businesses" }),
   ).toBeVisible();
   expect(selected).toEqual([businessId]);
+
+  const idButton = page.getByRole("button", {
+    name: "HMRC business ID for Alpha Studio",
+  });
+  await expect(page.getByText("HMRC-1")).toHaveCount(0);
+  await idButton.click();
+  await expect(page.getByText("HMRC-1")).toBeVisible();
+  await page.getByRole("button", { name: "Close business details" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await idButton.click();
+  await expect(page.getByText("HMRC-1")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("HMRC-1")).toHaveCount(0);
+  await idButton.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("HMRC-1")).toBeVisible();
 });

@@ -8,8 +8,7 @@ export function getHmrcEnrolments(): Promise<HmrcEnrolment[]> {
 
 export type ConnectMtdResponse =
   | { id: string; status: "authorization_required"; authorizationUrl: string }
-  | { id: string; status: "connected" }
-  | { id: string; status: "discovery_failed"; error: string };
+  | { id: string; status: "connected" };
 
 export function connectMtdIncomeTax(nino: string): Promise<ConnectMtdResponse> {
   return apiRequest<ConnectMtdResponse>("enrolments/mtd-income-tax/connect", {

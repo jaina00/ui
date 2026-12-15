@@ -13,8 +13,8 @@ export default function Home() {
           <span className="bg-primary text-primary-foreground flex size-11 items-center justify-center rounded-xl">
             <Building2 aria-hidden="true" className="size-5" />
           </span>
-          <span className="text-sm font-semibold tracking-wide">
-            LANDLORD PORTFOLIO
+          <span className="text-brand-navy text-sm font-semibold tracking-wide">
+            RealBalance
           </span>
         </div>
 
@@ -23,7 +23,7 @@ export default function Home() {
         </p>
         <h1
           id="welcome-heading"
-          className="max-w-xl text-3xl font-semibold tracking-tight sm:text-5xl"
+          className="text-brand-navy max-w-xl text-3xl font-semibold tracking-tight sm:text-5xl"
         >
           A clearer foundation for managing your portfolio.
         </h1>

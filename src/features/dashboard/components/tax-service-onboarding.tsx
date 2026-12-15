@@ -8,7 +8,7 @@ import { connectMtdIncomeTax } from "@/features/hmrc-obligations/api";
 export function TaxServiceOnboarding({
   onConnected,
 }: {
-  onConnected: () => void;
+  onConnected: (enrolmentId: string) => void;
 }) {
   const [step, setStep] = useState<"service" | "taxpayer" | "connect">(
     "service",
@@ -25,7 +25,7 @@ export function TaxServiceOnboarding({
       if (result.status === "authorization_required") {
         window.location.assign(result.authorizationUrl);
       } else {
-        onConnected();
+        onConnected(result.id);
       }
     } catch (cause) {
       setError(

@@ -8,9 +8,12 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import userEvent from "@testing-library/user-event";
 import { DashboardPage } from "./dashboard-page";
 
-const { router } = vi.hoisted(() => ({ router: { replace: vi.fn() } }));
+const { router } = vi.hoisted(() => ({
+  router: { replace: vi.fn(), push: vi.fn() },
+}));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const enrolmentId = "11111111-1111-4111-8111-111111111111";
@@ -43,10 +46,8 @@ const enrolment = {
   taxEntityId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
   displayName: "Personal",
   serviceType: "mtd_income_tax",
-  businessDiscoveryStatus: "succeeded",
   managementConfigured: false,
   obligationSyncStatus: "pending",
-  legacyBusinessTypes: [],
   connected: true,
 };
 function json(body: unknown) {
@@ -60,11 +61,21 @@ function setup({
   businesses = [businessA, businessB, property],
   obligations = [],
   putStatus = "synced",
+  refreshFailure = false,
+  refreshFailureCode = "hmrc_service_unavailable",
+  refreshResponse,
+  callbackStatus,
+  resume,
 }: {
   enrolments?: unknown[];
   businesses?: unknown[];
   obligations?: unknown[];
   putStatus?: string;
+  refreshFailure?: boolean;
+  refreshFailureCode?: string;
+  refreshResponse?: Promise<Response>;
+  callbackStatus?: "connected" | "failed";
+  resume?: "discover" | "sync" | "manage";
 } = {}) {
   const fetchMock = vi.fn(
     async (...args: [RequestInfo | URL, RequestInit?]) => {
@@ -81,8 +92,18 @@ function setup({
             ? { error: "hmrc_request_failed" }
             : {}),
         });
-      if (url.endsWith(`/enrolments/${enrolmentId}/refresh`))
-        return new Response(null, { status: 204 });
+      if (url.endsWith(`/enrolments/${enrolmentId}/refresh`)) {
+        if (refreshResponse) return refreshResponse;
+        return refreshFailure
+          ? new Response(
+              JSON.stringify({
+                error: refreshFailureCode,
+                message: "HMRC is temporarily unavailable",
+              }),
+              { status: 503, headers: { "Content-Type": "application/json" } },
+            )
+          : new Response(null, { status: 204 });
+      }
       if (url.endsWith("/enrolments/mtd-income-tax/connect"))
         return json({ id: enrolmentId, status: "connected" });
       throw new Error(`Unexpected API request: ${url}`);
@@ -94,7 +115,13 @@ function setup({
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <DashboardPage />
+      <DashboardPage
+        initialCallbackStatus={callbackStatus}
+        initialEnrolmentId={
+          callbackStatus === "connected" ? enrolmentId : undefined
+        }
+        initialResume={resume}
+      />
     </QueryClientProvider>,
   );
   return fetchMock;
@@ -105,6 +132,7 @@ describe("Income Tax dashboard", () => {
     cleanup();
     vi.unstubAllGlobals();
     router.replace.mockClear();
+    router.push.mockClear();
   });
 
   it("starts with Income Tax and calls the common connect endpoint", async () => {
@@ -131,6 +159,33 @@ describe("Income Tax dashboard", () => {
     expect(JSON.parse((call?.[1] as RequestInit).body as string)).toEqual({
       nino: "QQ123456C",
     });
+  });
+
+  it("resumes an enrolment without a connection at the Connect to HMRC action", async () => {
+    setup({ enrolments: [{ ...enrolment, connected: false }], businesses: [] });
+    const connect = await screen.findByRole("button", {
+      name: "Connect to HMRC",
+    });
+    expect(connect.closest("form")).toHaveAttribute(
+      "action",
+      "/api/hmrc/oauth/start",
+    );
+    expect(screen.queryByText(/No businesses found/)).not.toBeInTheDocument();
+  });
+
+  it("keeps saved managed businesses visible when reconnection is required", async () => {
+    setup({
+      enrolments: [
+        { ...enrolment, connected: false, managementConfigured: true },
+      ],
+      businesses: [{ ...businessA, managed: true }],
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Alpha Studio" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Reconnect to HMRC" }),
+    ).toBeVisible();
   });
 
   it("does not preselect discovered businesses and sends individual UUIDs after review", async () => {
@@ -166,15 +221,14 @@ describe("Income Tax dashboard", () => {
     });
   });
 
-  it("resumes failed discovery with a refresh action", async () => {
+  it("keeps an older empty connection retryable after failed discovery", async () => {
     const fetchMock = setup({
-      enrolments: [
-        { ...enrolment, businessDiscoveryStatus: "failed", connected: true },
-      ],
       businesses: [],
+      refreshFailure: true,
     });
-    expect(await screen.findByText(/Business discovery failed/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Refresh from HMRC" }));
+    expect(await screen.findByText(/No businesses found/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Income Tax actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sync with HMRC" }));
     await waitFor(() =>
       expect(
         fetchMock.mock.calls.some(([url]) =>
@@ -182,15 +236,100 @@ describe("Income Tax dashboard", () => {
         ),
       ).toBe(true),
     );
+    expect(
+      await screen.findByText("HMRC is temporarily unavailable"),
+    ).toBeVisible();
+    expect(screen.getByText(/No businesses found/)).toBeVisible();
   });
 
   it("distinguishes a successful empty discovery", async () => {
     setup({ businesses: [] });
+    expect(await screen.findByText(/No businesses found/)).toBeVisible();
+  });
+
+  it("shows the dedicated loading state after OAuth and then business selection", async () => {
+    let finishRefresh!: (response: Response) => void;
+    const refreshResponse = new Promise<Response>((resolve) => {
+      finishRefresh = resolve;
+    });
+    setup({ callbackStatus: "connected", resume: "discover", refreshResponse });
+    expect(await screen.findByText("We're getting things ready")).toBeVisible();
     expect(
-      await screen.findByText(
-        /HMRC returned no registered Income Tax businesses/,
-      ),
+      screen.getByText(/retrieving your registered businesses/),
     ).toBeVisible();
+    expect(screen.queryByText(/No businesses found/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Choose businesses to manage" }),
+    ).not.toBeInTheDocument();
+    finishRefresh(new Response(null, { status: 204 }));
+    expect(
+      await screen.findByRole("heading", {
+        name: "Choose businesses to manage",
+      }),
+    ).toBeVisible();
+  });
+
+  it("offers a discovery retry after a transient failure without restarting OAuth", async () => {
+    const fetchMock = setup({
+      callbackStatus: "connected",
+      resume: "discover",
+      businesses: [],
+      refreshFailure: true,
+    });
+    expect(
+      await screen.findByText("HMRC is temporarily unavailable"),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(screen.queryByText(/No businesses found/)).not.toBeInTheDocument();
+    expect(
+      fetchMock.mock.calls.filter(([url]) =>
+        String(url).endsWith("/oauth/start"),
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("has exactly the two agreed dashboard menu options and does not sync on ordinary visits", async () => {
+    const fetchMock = setup();
+    expect(
+      await screen.findByRole("button", { name: "Income Tax actions" }),
+    ).toBeVisible();
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).endsWith("/refresh")),
+    ).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Income Tax actions" }));
+    expect(
+      screen.getAllByRole("menuitem").map((item) => item.textContent),
+    ).toEqual(["Sync with HMRC", "Manage businesses"]);
+  });
+
+  it("prompts reconnection after a rejected refresh and resumes dashboard sync", async () => {
+    setup({
+      enrolments: [
+        {
+          ...enrolment,
+          managementConfigured: true,
+          obligationSyncStatus: "succeeded",
+        },
+      ],
+      businesses: [{ ...businessA, managed: true }],
+      refreshFailure: true,
+      refreshFailureCode: "hmrc_reauthorization_required",
+    });
+    expect(
+      await screen.findByRole("heading", { name: "Alpha Studio" }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Income Tax actions" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sync with HMRC" }));
+    const reconnect = await screen.findByRole("button", {
+      name: "Reconnect to HMRC",
+    });
+    expect(reconnect).toBeVisible();
+    expect(
+      reconnect
+        .closest("form")
+        ?.querySelector<HTMLInputElement>('input[name="return_to"]')?.value,
+    ).toContain("resume=sync");
+    expect(screen.getByRole("heading", { name: "Alpha Studio" })).toBeVisible();
   });
 
   it("shows managed counts and keeps unmanaged obligations out", async () => {
@@ -230,6 +369,98 @@ describe("Income Tax dashboard", () => {
     expect(screen.getByRole("button", { name: "Set up" })).toBeVisible();
   });
 
+  it("orders managed and other businesses by type and display name", async () => {
+    const foreign = {
+      ...property,
+      id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      businessId: "HMRC-F",
+      businessType: "foreign-property",
+    };
+    const managedBusinesses = [businessB, property, foreign, businessA].map(
+      (business) => ({ ...business, managed: true }),
+    );
+    const otherBusinesses = [businessB, property, foreign, businessA].map(
+      (business, index) => ({
+        ...business,
+        id: `00000000-0000-4000-8000-00000000000${index}`,
+        businessId: `${business.businessId}-OTHER`,
+      }),
+    );
+    setup({
+      enrolments: [{ ...enrolment, managementConfigured: true }],
+      businesses: [...otherBusinesses, ...managedBusinesses],
+    });
+
+    const expected = [
+      "UK property",
+      "Foreign property",
+      "Alpha Studio",
+      "Beta Studio",
+    ];
+    const managedHeading = await screen.findByRole("heading", {
+      name: "Managed businesses",
+    });
+    const otherHeading = screen.getByRole("heading", {
+      name: "Other HMRC businesses",
+    });
+    for (const heading of [managedHeading, otherHeading]) {
+      const grid =
+        heading === managedHeading
+          ? heading.nextElementSibling
+          : heading.nextElementSibling?.nextElementSibling;
+      const cards = [...(grid?.querySelectorAll("article") ?? [])];
+      expect(
+        cards.map((card) => card.querySelector("h4")?.textContent),
+      ).toEqual(expected);
+    }
+  });
+
+  it("shows the HMRC ID on click and copies it", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    setup({
+      enrolments: [{ ...enrolment, managementConfigured: true }],
+      businesses: [{ ...businessA, managed: true }],
+    });
+    const trigger = await screen.findByRole("button", {
+      name: "HMRC business ID for Alpha Studio",
+    });
+    expect(screen.queryByText("HMRC-A")).not.toBeInTheDocument();
+    await user.click(trigger);
+    expect(await screen.findByText("HMRC-A")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Copy ID" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("HMRC-A"));
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeVisible();
+  });
+
+  it("uses long dates, highlights overdue deadlines and handles no open deadlines", async () => {
+    setup({
+      enrolments: [{ ...enrolment, managementConfigured: true }],
+      businesses: [
+        { ...businessA, managed: true },
+        { ...businessB, managed: true },
+      ],
+      obligations: [
+        {
+          businessId: "HMRC-A",
+          businessType: "self-employment",
+          obligations: [
+            { status: "open", due_date: "2020-02-07" },
+            { status: "fulfilled", due_date: "2020-01-31" },
+          ],
+        },
+      ],
+    });
+    expect(await screen.findByText("7 February 2020")).toBeVisible();
+    expect(screen.getByText("Overdue")).toBeVisible();
+    expect(screen.getByText("1 open · 1 submitted")).toBeVisible();
+    expect(screen.getByText("No outstanding deadlines")).toBeVisible();
+  });
+
   it("allows disabling every managed business and reports a retryable sync failure", async () => {
     const fetchMock = setup({
       enrolments: [
@@ -243,7 +474,10 @@ describe("Income Tax dashboard", () => {
       putStatus: "sync_failed",
     });
     expect(await screen.findByText(/synchronisation failed/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Manage businesses" }));
+    fireEvent.click(screen.getByRole("button", { name: "Income Tax actions" }));
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Manage businesses" }),
+    );
     fireEvent.click(screen.getByRole("checkbox", { name: /Alpha Studio/ }));
     fireEvent.click(screen.getByRole("button", { name: "Review selection" }));
     expect(screen.getByText("No businesses will be managed.")).toBeVisible();

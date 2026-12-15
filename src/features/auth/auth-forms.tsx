@@ -50,10 +50,13 @@ function AuthFrame({
     <main className="bg-muted/30 flex min-h-dvh items-center justify-center px-4 py-10">
       <section className="bg-card w-full max-w-md space-y-6 rounded-xl border p-6 shadow-sm sm:p-8">
         <div>
-          <Link href="/" className="text-sm font-semibold tracking-wide">
-            LANDLORD PORTFOLIO
+          <Link
+            href="/"
+            className="text-brand-navy text-sm font-semibold tracking-wide"
+          >
+            RealBalance
           </Link>
-          <h1 className="mt-6 text-2xl font-semibold tracking-tight">
+          <h1 className="text-brand-navy mt-6 text-2xl font-semibold tracking-tight">
             {title}
           </h1>
           <p className="text-muted-foreground mt-2 text-sm leading-6">

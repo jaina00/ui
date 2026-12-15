@@ -9,6 +9,9 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ObligationsPage } from "./obligations-page";
 
+const { router } = vi.hoisted(() => ({ router: { replace: vi.fn() } }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 const enrolmentId = "11111111-1111-4111-8111-111111111111";
 const businessA = {
   id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
@@ -38,10 +41,8 @@ const enrolment = {
   taxEntityId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   displayName: "Personal",
   serviceType: "mtd_income_tax",
-  businessDiscoveryStatus: "succeeded",
   managementConfigured: true,
   obligationSyncStatus: "succeeded",
-  legacyBusinessTypes: [],
   connected: true,
 };
 function json(body: unknown) {

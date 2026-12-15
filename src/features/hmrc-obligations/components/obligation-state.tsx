@@ -3,12 +3,14 @@ import { ApiRequestError } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-function ConnectionForm({
+export function ConnectionForm({
   enrolmentId,
   expired = false,
+  returnTo,
 }: {
   enrolmentId: string;
   expired?: boolean;
+  returnTo?: string;
 }) {
   return (
     <section
@@ -43,6 +45,7 @@ function ConnectionForm({
         className="mt-6 flex max-w-xl flex-col gap-3 sm:flex-row sm:items-end"
       >
         <input type="hidden" name="enrolment_id" value={enrolmentId} />
+        {returnTo && <input type="hidden" name="return_to" value={returnTo} />}
         <Button type="submit">Continue to HMRC</Button>
       </form>
       <p className="text-muted-foreground mt-3 text-xs">

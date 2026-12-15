@@ -69,26 +69,30 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh">
-      <header className="bg-card flex min-h-16 items-center justify-between gap-4 border-b px-4 sm:px-8">
-        <nav aria-label="Main navigation" className="flex items-center gap-5">
+      <header className="bg-brand-navy flex min-h-16 items-center justify-between gap-4 px-4 text-white sm:px-8">
+        <nav
+          aria-label="Main navigation"
+          className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 py-3"
+        >
           <Link href="/dashboard" className="font-semibold tracking-wide">
-            LANDLORD PORTFOLIO
+            RealBalance
           </Link>
           <Link
             href="/hmrc/obligations"
             aria-current={pathname === "/hmrc/obligations" ? "page" : undefined}
-            className="text-muted-foreground hover:text-foreground text-sm"
+            className="text-sm text-white/80 hover:text-white aria-[current=page]:text-white aria-[current=page]:underline"
           >
             Reporting deadlines
           </Link>
         </nav>
         <div className="flex items-center gap-3">
-          <span className="text-muted-foreground hidden text-sm sm:inline">
+          <span className="hidden text-sm text-white/80 sm:inline">
             {user.display_name || user.email}
           </span>
           <Button
             type="button"
             variant="outline"
+            className="border-white/30 bg-transparent text-white hover:border-white hover:bg-white/10 hover:text-white"
             disabled={logoutMutation.isPending}
             onClick={() => logoutMutation.mutate()}
           >

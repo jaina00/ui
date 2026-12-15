@@ -3,8 +3,8 @@ import { Providers } from "@/app/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Landlord Portfolio",
-  description: "Property portfolio and tax management",
+  title: "RealBalance",
+  description: "Manage your finances and tax with confidence",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
