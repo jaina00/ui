@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
+import localFont from "next/font/local";
 import { DashboardLayout } from "@/features/auth/dashboard-layout";
 import { resolveDashboardMockScenario } from "@/features/dashboard/data/config";
+
+const inter = localFont({
+  src: "../../fonts/inter-variable.ttf",
+  variable: "--font-auth-inter",
+  weight: "100 900",
+  display: "swap",
+});
 
 export default function AuthenticatedDashboardLayout({
   children,
@@ -14,8 +22,10 @@ export default function AuthenticatedDashboardLayout({
       process.env.INCOME_TAX_DASHBOARD_SCENARIO,
     ) !== undefined;
   return (
-    <DashboardLayout dashboardPreview={dashboardPreview}>
-      {children}
-    </DashboardLayout>
+    <div className={inter.variable}>
+      <DashboardLayout dashboardPreview={dashboardPreview}>
+        {children}
+      </DashboardLayout>
+    </div>
   );
 }

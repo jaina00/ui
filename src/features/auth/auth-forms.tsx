@@ -87,7 +87,7 @@ function errorMessage(error: unknown) {
 
 function returnToAfterAuth() {
   const value = new URLSearchParams(window.location.search).get("returnTo");
-  return safeReturnTo(value) ?? "/dashboard";
+  return safeReturnTo(value) ?? "/home";
 }
 
 function FormField({

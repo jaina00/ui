@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import {
+  accountInitials,
+  activeNavigationGroup,
+  firstName,
+  navigationGroups,
+} from "./navigation";
+
+describe("authenticated navigation", () => {
+  it("keeps the agreed product order and child labels", () => {
+    expect(navigationGroups.map((group) => group.label)).toEqual([
+      "Properties",
+      "Tenancies",
+      "Compliance",
+      "Bookkeeping",
+      "Tax",
+      "Documents",
+      "Payments",
+      "Reports",
+    ]);
+    expect(
+      navigationGroups.find((group) => group.label === "Tax")?.items,
+    ).toEqual([
+      { label: "MTD for Income Tax", href: "/dashboard" },
+      { label: "Self Assessment" },
+      { label: "VAT" },
+    ]);
+  });
+
+  it("maps preserved tax routes to the Tax menu and uses real name parts", () => {
+    expect(activeNavigationGroup("/dashboard")).toBe("Tax");
+    expect(activeNavigationGroup("/hmrc/obligations")).toBe("Tax");
+    expect(activeNavigationGroup("/home")).toBeNull();
+    expect(accountInitials("Abhishek Jain")).toBe("AJ");
+    expect(firstName("Abhishek Jain")).toBe("Abhishek");
+  });
+});

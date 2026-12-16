@@ -127,11 +127,13 @@ export function ObligationsPage({
   if (!years.includes(taxYear)) years.push(taxYear);
 
   return (
-    <main className="bg-muted/30 min-h-dvh px-4 py-8 sm:px-8">
+    <main className="min-h-full px-5 py-9 sm:px-8 lg:py-12">
       <div className="mx-auto max-w-6xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-semibold">Income Tax returns</h1>
+            <h1 className="text-app-foreground text-[29px] font-medium tracking-tight">
+              Income Tax returns
+            </h1>
             <p className="text-muted-foreground mt-2">
               Saved from HMRC. Reporting periods and submission status.
             </p>

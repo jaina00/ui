@@ -232,10 +232,10 @@ function IncomeTaxService({
 
   return (
     <section className="min-w-0">
-      <div className="bg-brand-navy flex flex-wrap items-center justify-between gap-3 rounded-2xl px-6 py-4 text-white sm:px-8 sm:py-5">
+      <div className="bg-app-subtle border-app-border flex flex-wrap items-center justify-between gap-3 rounded-xl border px-6 py-4 sm:px-8 sm:py-5">
         <div className="min-w-0">
-          <h2 className="text-xs font-medium text-white/80">Taxpayer</h2>
-          <p className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">
+          <h2 className="text-app-secondary text-xs">Taxpayer</h2>
+          <p className="text-app-foreground mt-1 text-xl font-medium tracking-tight">
             {enrolment.displayName}
           </p>
         </div>
@@ -247,7 +247,7 @@ function IncomeTaxService({
                   type="button"
                   variant="outline"
                   size="icon"
-                  className="border-white/30 bg-transparent text-white hover:border-white hover:bg-white/10 hover:text-white"
+                  className="border-app-border text-app-foreground hover:bg-app-selected hover:text-app-accent bg-card"
                   aria-label="Income Tax actions"
                   aria-expanded={menuOpen}
                   onClick={() => setMenuOpen((open) => !open)}
@@ -298,7 +298,7 @@ function IncomeTaxService({
                 {needsReauthorisation && (
                   <p
                     role="alert"
-                    className="max-w-48 text-xs leading-5 text-white/85"
+                    className="text-app-secondary max-w-48 text-xs leading-5"
                   >
                     HMRC access needs to be renewed. Your saved data remains
                     available.
@@ -567,10 +567,10 @@ export function DashboardPage({
     return <TaxServiceOnboarding onConnected={(id) => void connected(id)} />;
 
   return (
-    <main className="min-h-dvh px-4 py-8 sm:px-8">
+    <main className="min-h-full px-5 py-9 sm:px-8 lg:py-12">
       <div className="mx-auto max-w-6xl space-y-6">
         <header>
-          <h1 className="text-brand-navy text-3xl font-semibold tracking-tight">
+          <h1 className="text-app-foreground text-[29px] font-medium tracking-tight">
             MTD for Income Tax
           </h1>
         </header>

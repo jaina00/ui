@@ -77,9 +77,12 @@ describe("authenticated dashboard layout", () => {
       await screen.findByRole("heading", { name: "Protected content" }),
     ).toBeVisible();
     expect(screen.getByText("Person")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Returns" })).toHaveAttribute(
-      "href",
-      "/hmrc/obligations",
+    expect(
+      screen.getByRole("navigation", { name: "Breadcrumbs" }),
+    ).toHaveTextContent("Returns");
+    expect(screen.getByRole("button", { name: "Tax" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
     );
   });
 
@@ -126,7 +129,12 @@ describe("authenticated dashboard layout", () => {
     const { queryClient } = renderLayout();
     await screen.findByRole("heading", { name: "Protected content" });
     queryClient.setQueryData(["hmrc", "private"], { data: "user-specific" });
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
+    await user.click(
+      screen.getByRole("button", {
+        name: "Account menu for person@example.com",
+      }),
+    );
+    await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/login"));
     expect(queryClient.getQueryData(["hmrc", "private"])).toBeUndefined();

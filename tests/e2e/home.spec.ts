@@ -69,7 +69,7 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
       }),
   );
   await page.route(
-    `**/api/hmrc/enrolments/${enrolmentId}/obligations?*`,
+    `**/api/hmrc/enrolments/${enrolmentId}/obligations**`,
     (route) =>
       route.fulfill({
         status: 200,
@@ -110,6 +110,13 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
     },
   );
   await page.goto("/dashboard");
+  await expect(page.getByRole("button", { name: "Tax" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(
+    page.getByRole("link", { name: "MTD for Income Tax" }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("heading", { name: "Choose a tax service" }),
   ).toBeVisible();
@@ -148,7 +155,7 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
   await expect(
     page.getByRole("heading", { name: "Managed businesses" }),
   ).toBeVisible();
-  await expect(page.getByText("Tax year")).toBeVisible();
+  await expect(page.getByText("Tax year")).toHaveCount(0);
   expect(selected).toEqual([businessId]);
 
   const idButton = page.getByRole("button", {

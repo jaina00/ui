@@ -102,9 +102,7 @@ describe("authentication forms", () => {
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith("/dashboard"),
-    );
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/home"));
   });
 
   it("registers, signs in, and reports mismatched passwords without sending a request", async () => {
@@ -147,8 +145,6 @@ describe("authentication forms", () => {
         }),
       }),
     );
-    await waitFor(() =>
-      expect(router.replace).toHaveBeenCalledWith("/dashboard"),
-    );
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/home"));
   });
 });
