@@ -16,6 +16,7 @@ import {
   getBusinessDisplayName,
   getCurrentUkTaxYear,
   getUkDateString,
+  getUkTaxYearRange,
 } from "../model";
 import { useHmrcObligations } from "../hooks/use-hmrc-obligations";
 import type { ObligationFilter } from "../types";
@@ -25,10 +26,12 @@ import { ObligationsTable } from "./obligations-table";
 export function ObligationsPage({
   initialEnrolmentId,
   initialBusinessId,
+  initialTaxYear,
   initialResumeSync = false,
 }: {
   initialEnrolmentId?: string;
   initialBusinessId?: string;
+  initialTaxYear?: string;
   initialResumeSync?: boolean;
 }) {
   const queryClient = useQueryClient();
@@ -38,7 +41,14 @@ export function ObligationsPage({
     initialEnrolmentId ?? "",
   );
   const [businessChoice, setBusinessChoice] = useState(initialBusinessId ?? "");
-  const [taxYear, setTaxYear] = useState(getCurrentUkTaxYear);
+  const [taxYear, setTaxYear] = useState(() => {
+    try {
+      if (initialTaxYear) return getUkTaxYearRange(initialTaxYear).label;
+    } catch {
+      // Ignore an invalid URL value and use the current tax year.
+    }
+    return getCurrentUkTaxYear();
+  });
   const [filter, setFilter] = useState<ObligationFilter>("outstanding");
   const enrolmentsQuery = useQuery({
     queryKey: ["hmrc", "enrolments"],
@@ -114,14 +124,15 @@ export function ObligationsPage({
     const year = Number(getCurrentUkTaxYear().slice(0, 4)) - index;
     return `${year}-${String(year + 1).slice(-2)}`;
   });
+  if (!years.includes(taxYear)) years.push(taxYear);
 
   return (
-    <main className="bg-muted/30 min-h-dvh px-4 py-8 sm:px-8">
+    <main className="min-h-full px-5 py-9 sm:px-8 lg:py-12">
       <div className="mx-auto max-w-6xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-semibold">
-              Income Tax reporting deadlines
+            <h1 className="text-app-foreground text-[29px] font-medium tracking-tight">
+              Income Tax returns
             </h1>
             <p className="text-muted-foreground mt-2">
               Saved from HMRC. Reporting periods and submission status.
@@ -207,23 +218,22 @@ export function ObligationsPage({
               <label>
                 Show
                 <select
-                  aria-label="Filter reporting deadlines"
+                  aria-label="Filter returns"
                   value={filter}
                   onChange={(event) =>
                     setFilter(event.target.value as ObligationFilter)
                   }
                   className="ml-2 rounded border p-2"
                 >
-                  <option value="outstanding">Updates due</option>
-                  <option value="all">All reporting deadlines</option>
-                  <option value="fulfilled">Submitted updates</option>
+                  <option value="outstanding">Quarterly updates due</option>
+                  <option value="all">All returns</option>
+                  <option value="fulfilled">Submitted quarterly updates</option>
                 </select>
               </label>
             </div>
             {!enrolment?.connected && (
               <p role="status">
-                HMRC is not connected. Saved reporting deadlines remain
-                available.
+                HMRC is not connected. Saved returns remain available.
               </p>
             )}
             {(!enrolment?.connected || reauthorisationRequired) && (
@@ -253,11 +263,9 @@ export function ObligationsPage({
             {businessesQuery.isPending || obligationsQuery.isPending ? (
               <ObligationsLoadingState />
             ) : businessesQuery.isError || obligationsQuery.isError ? (
-              <p role="alert">
-                Could not load saved businesses or reporting deadlines.
-              </p>
+              <p role="alert">Could not load saved businesses or returns.</p>
             ) : sortedGroups.length === 0 ? (
-              <p>No reporting deadlines were found for this selection.</p>
+              <p>No returns were found for this selection.</p>
             ) : (
               <div className="bg-card divide-y rounded-xl border">
                 {sortedGroups.map((group) => {

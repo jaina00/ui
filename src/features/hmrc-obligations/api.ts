@@ -55,6 +55,14 @@ export function getHmrcObligations(
   );
 }
 
+export function getAllHmrcObligations(
+  enrolmentId: string,
+): Promise<BusinessObligations[]> {
+  return apiRequest<BusinessObligations[]>(
+    `hmrc/enrolments/${enrolmentId}/obligations`,
+  );
+}
+
 export function refreshHmrcEnrolment(enrolmentId: string): Promise<void> {
   return apiRequest<void>(`hmrc/enrolments/${enrolmentId}/refresh`, {
     method: "POST",

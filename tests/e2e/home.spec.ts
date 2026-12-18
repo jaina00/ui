@@ -69,7 +69,7 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
       }),
   );
   await page.route(
-    `**/api/hmrc/enrolments/${enrolmentId}/obligations?*`,
+    `**/api/hmrc/enrolments/${enrolmentId}/obligations**`,
     (route) =>
       route.fulfill({
         status: 200,
@@ -110,6 +110,13 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
     },
   );
   await page.goto("/dashboard");
+  await expect(page.getByRole("button", { name: "Tax" })).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  await expect(
+    page.getByRole("link", { name: "MTD for Income Tax" }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(
     page.getByRole("heading", { name: "Choose a tax service" }),
   ).toBeVisible();
@@ -119,27 +126,50 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
   await page.getByRole("button", { name: "Connect to HMRC" }).click();
   await expect(page.getByText("We're getting things ready")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Choose businesses to manage" }),
+    page.getByRole("heading", { name: "Manage businesses" }),
   ).toBeVisible();
+  await expect(page.getByText("Tax year")).toHaveCount(0);
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.reload();
   expect(refreshCount).toBe(1);
+  await page.setViewportSize({ width: 390, height: 844 });
   const checkbox = page.getByRole("checkbox", { name: /Alpha Studio/ });
+  await expect(page.getByText("Tax year")).toHaveCount(0);
   await expect(checkbox).not.toBeChecked();
+  const reviewButton = page.getByRole("button", { name: "Review selection" });
+  await expect(reviewButton).toBeDisabled();
+  await page
+    .getByRole("button", { name: "HMRC business ID for Alpha Studio" })
+    .click();
+  await expect(page.getByText("HMRC-1")).toBeVisible();
+  await expect(checkbox).not.toBeChecked();
+  await page.getByRole("button", { name: "Close business details" }).click();
   await checkbox.check();
-  await page.getByRole("button", { name: "Review selection" }).click();
+  await expect(page.getByText("1 of 1 business selected")).toBeVisible();
+  await reviewButton.click();
+  await expect(
+    page.getByRole("heading", { name: "Review your businesses" }),
+  ).toBeVisible();
+  await expect(page.getByText("Tax year")).toHaveCount(0);
   await page.getByRole("button", { name: "Confirm selection" }).click();
   await expect(
     page.getByRole("heading", { name: "Managed businesses" }),
   ).toBeVisible();
+  await expect(page.getByText("Tax year")).toHaveCount(0);
   expect(selected).toEqual([businessId]);
 
   const idButton = page.getByRole("button", {
     name: "HMRC business ID for Alpha Studio",
   });
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await expect(page.getByText("HMRC-1")).toHaveCount(0);
   await idButton.click();
   await expect(page.getByText("HMRC-1")).toBeVisible();
+  await page.getByRole("button", { name: "Copy ID" }).click();
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "HMRC-1",
+  );
   await page.getByRole("button", { name: "Close business details" }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await idButton.click();

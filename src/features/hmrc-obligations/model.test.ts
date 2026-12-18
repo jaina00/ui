@@ -3,6 +3,9 @@ import {
   filterAndSortObligations,
   getBusinessDisplayName,
   getCurrentUkTaxYear,
+  getQuarterForPeriodEnd,
+  getQuarterlyStatus,
+  getTaxYearForDate,
   getUkTaxYearRange,
   isOverdue,
   summarizeObligations,
@@ -91,5 +94,37 @@ describe("property obligation calculations", () => {
     expect(getBusinessDisplayName("uk-property", "Rental property")).toBe(
       "UK Property",
     );
+  });
+});
+
+describe("quarterly reporting status", () => {
+  const open = obligations[0];
+
+  it("gives HMRC fulfilment precedence over a past deadline", () => {
+    expect(
+      getQuarterlyStatus({ ...open, status: "fulfilled" }, "2027-01-01"),
+    ).toBe("submitted");
+    expect(getQuarterlyStatus(open, "2026-11-08")).toBe("overdue");
+  });
+
+  it("uses UK calendar days and includes exactly 30 days in due soon", () => {
+    expect(getQuarterlyStatus(open, "2026-11-07")).toBe("due-today");
+    expect(getQuarterlyStatus(open, "2026-10-08")).toBe("due-soon");
+    expect(getQuarterlyStatus(open, "2026-10-07")).toBe("upcoming");
+  });
+
+  it("keeps unavailable obligations and invalid dates unknown", () => {
+    expect(getQuarterlyStatus(undefined, "2026-10-08")).toBe("unknown");
+    expect(getQuarterlyStatus({ ...open, due_date: "" }, "2026-10-08")).toBe(
+      "unknown",
+    );
+  });
+
+  it("maps standard and calendar period ends without inferring other quarters", () => {
+    expect(getQuarterForPeriodEnd("2026-07-05")).toBe(1);
+    expect(getQuarterForPeriodEnd("2026-06-30")).toBe(1);
+    expect(getQuarterForPeriodEnd("2027-03-31")).toBe(4);
+    expect(getQuarterForPeriodEnd("2026-08-01")).toBeNull();
+    expect(getTaxYearForDate("2027-03-31")).toBe("2026-27");
   });
 });

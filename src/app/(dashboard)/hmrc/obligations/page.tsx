@@ -6,14 +6,16 @@ export default async function IncomeTaxObligationsRoute({
   searchParams: Promise<{
     enrolmentId?: string;
     businessId?: string;
+    taxYear?: string;
     resume?: string;
   }>;
 }) {
-  const { enrolmentId, businessId, resume } = await searchParams;
+  const { enrolmentId, businessId, taxYear, resume } = await searchParams;
   return (
     <ObligationsPage
       initialEnrolmentId={enrolmentId}
       initialBusinessId={businessId}
+      initialTaxYear={taxYear}
       initialResumeSync={resume === "sync"}
     />
   );

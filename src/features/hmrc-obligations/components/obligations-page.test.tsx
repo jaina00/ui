@@ -96,7 +96,7 @@ function renderPage({
   return fetchMock;
 }
 
-describe("Income Tax reporting deadlines", () => {
+describe("Income Tax returns", () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
@@ -106,6 +106,15 @@ describe("Income Tax reporting deadlines", () => {
     const fetchMock = renderPage();
     expect(
       await screen.findByRole("heading", { name: "Alpha Studio" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("heading", { name: "Income Tax returns" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("combobox", { name: "Filter returns" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("table", { name: "Income Tax returns" }),
     ).toBeVisible();
     expect(
       screen.queryByRole("heading", { name: "Beta Studio" }),
@@ -136,9 +145,7 @@ describe("Income Tax reporting deadlines", () => {
     expect(
       await screen.findByRole("heading", { name: "Alpha Studio" }),
     ).toBeVisible();
-    expect(
-      screen.getByText(/Saved reporting deadlines remain available/),
-    ).toBeVisible();
+    expect(screen.getByText(/Saved returns remain available/)).toBeVisible();
     expect(
       screen.queryByRole("button", { name: "Refresh from HMRC" }),
     ).not.toBeInTheDocument();

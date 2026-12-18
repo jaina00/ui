@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { formatUkDate, isOverdue } from "../model";
+import { formatUkDate, getQuarterlyStatus } from "../model";
 import type { IncomeTaxObligation } from "../types";
 
 export function ObligationsTable({
@@ -12,7 +12,7 @@ export function ObligationsTable({
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] border-collapse text-left text-sm">
-        <caption className="sr-only">Income Tax reporting deadlines</caption>
+        <caption className="sr-only">Income Tax returns</caption>
         <thead>
           <tr className="bg-muted/40 text-muted-foreground border-b text-xs tracking-wide uppercase">
             <th scope="col" className="px-5 py-3.5 font-medium">
@@ -31,7 +31,7 @@ export function ObligationsTable({
         </thead>
         <tbody className="divide-y">
           {obligations.map((obligation) => {
-            const overdue = isOverdue(obligation, today);
+            const status = getQuarterlyStatus(obligation, today);
             return (
               <tr
                 key={`${obligation.period_start}-${obligation.period_end}-${obligation.due_date}`}
@@ -49,18 +49,31 @@ export function ObligationsTable({
                 <td className="px-5 py-4">
                   <Badge
                     variant={
-                      overdue
+                      status === "overdue"
                         ? "destructive"
-                        : obligation.status === "fulfilled"
+                        : status === "submitted"
                           ? "success"
                           : "outline"
                     }
+                    className={
+                      status === "due-today" || status === "due-soon"
+                        ? "bg-warning/10 text-warning-foreground border-transparent"
+                        : status === "upcoming" || status === "unknown"
+                          ? "bg-background text-muted-foreground"
+                          : undefined
+                    }
                   >
-                    {overdue
-                      ? "Overdue"
-                      : obligation.status === "fulfilled"
-                        ? "Submitted"
-                        : "Update due"}
+                    {status === "submitted"
+                      ? "Submitted"
+                      : status === "overdue"
+                        ? "Overdue"
+                        : status === "due-today"
+                          ? "Due today"
+                          : status === "due-soon"
+                            ? "Due soon"
+                            : status === "upcoming"
+                              ? "Upcoming"
+                              : "Unknown"}
                   </Badge>
                 </td>
               </tr>

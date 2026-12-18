@@ -1,10 +1,31 @@
 import type { ReactNode } from "react";
+import localFont from "next/font/local";
 import { DashboardLayout } from "@/features/auth/dashboard-layout";
+import { resolveDashboardMockScenario } from "@/features/dashboard/data/config";
+
+const inter = localFont({
+  src: "../../fonts/inter-variable.ttf",
+  variable: "--font-auth-inter",
+  weight: "100 900",
+  display: "swap",
+});
 
 export default function AuthenticatedDashboardLayout({
   children,
 }: {
   children: ReactNode;
 }) {
-  return <DashboardLayout>{children}</DashboardLayout>;
+  const dashboardPreview =
+    resolveDashboardMockScenario(
+      process.env.NODE_ENV,
+      process.env.INCOME_TAX_DASHBOARD_SOURCE,
+      process.env.INCOME_TAX_DASHBOARD_SCENARIO,
+    ) !== undefined;
+  return (
+    <div className={inter.variable}>
+      <DashboardLayout dashboardPreview={dashboardPreview}>
+        {children}
+      </DashboardLayout>
+    </div>
+  );
 }
