@@ -1,6 +1,13 @@
 import { expect, test } from "@playwright/test";
 
 async function mockAccount(page: import("@playwright/test").Page) {
+  await page.route("**/api/workspaces", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: "[]",
+    }),
+  );
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({
       status: 200,
@@ -8,7 +15,9 @@ async function mockAccount(page: import("@playwright/test").Page) {
       body: JSON.stringify({
         id: "user-1",
         email: "abhishek@example.test",
-        display_name: "Abhishek Jain",
+        first_name: "Abhishek",
+        middle_names: null,
+        last_name: "Jain",
       }),
     }),
   );
@@ -58,7 +67,10 @@ test("authenticated home and expanded Tax navigation", async ({ page }) => {
     "aria-expanded",
     "false",
   );
-  await expect(page.getByRole("button", { name: "Portfolio" })).toBeDisabled();
+  await expect(page.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
+    "href",
+    "/properties/portfolio",
+  );
 });
 
 test("mobile navigation opens and closes without horizontal scrolling", async ({

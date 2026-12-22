@@ -2,14 +2,18 @@
 
 import { Building2, CalendarDays, KeyRound } from "lucide-react";
 import { useAuthenticatedUser } from "@/features/auth/use-authenticated-user";
-import { firstName } from "@/features/auth/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { listProperties } from "@/features/properties/api";
+import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 
 function OverviewCard({
   title,
   icon: Icon,
+  value,
 }: {
   title: string;
   icon: typeof Building2;
+  value?: number;
 }) {
   return (
     <article className="border-app-border bg-card flex min-h-36 flex-col justify-between rounded-xl border p-5">
@@ -21,10 +25,12 @@ function OverviewCard({
         />
       </div>
       <p
-        aria-label={`${title} count unavailable`}
+        aria-label={
+          value === undefined ? `${title} count unavailable` : undefined
+        }
         className="text-app-foreground text-[30px] leading-none font-medium tabular-nums"
       >
-        —
+        {value ?? "—"}
       </p>
     </article>
   );
@@ -32,7 +38,13 @@ function OverviewCard({
 
 export function HomePage() {
   const { data: user } = useAuthenticatedUser();
-  const name = user?.display_name ? firstName(user.display_name) : "there";
+  const workspaceId = useWorkspaceSelection()?.id;
+  const { data: properties } = useQuery({
+    queryKey: ["properties", workspaceId, "home-count"],
+    queryFn: () => listProperties({ pageSize: 1 }),
+    enabled: !!workspaceId,
+  });
+  const name = user?.first_name || "there";
   return (
     <main className="mx-auto w-full max-w-6xl px-5 py-9 sm:px-8 lg:py-12">
       <header>
@@ -51,7 +63,11 @@ export function HomePage() {
           Your overview
         </h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <OverviewCard title="Properties" icon={Building2} />
+          <OverviewCard
+            title="Properties"
+            icon={Building2}
+            value={properties?.total}
+          />
           <OverviewCard title="Tenancies" icon={KeyRound} />
         </div>
       </section>

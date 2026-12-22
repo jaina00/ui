@@ -3,7 +3,9 @@ import { apiRequest } from "@/lib/api/client";
 export interface AuthenticatedUser {
   id: string;
   email: string;
-  display_name: string | null;
+  first_name: string;
+  middle_names: string | null;
+  last_name: string;
 }
 
 interface LoginResponse {
@@ -21,14 +23,16 @@ export function login(email: string, password: string): Promise<LoginResponse> {
 export function register(
   email: string,
   password: string,
-  displayName?: string,
+  names: { firstName: string; middleNames: string; lastName: string },
 ): Promise<{ user_id: string; email: string }> {
   return apiRequest<{ user_id: string; email: string }>("auth/register", {
     method: "POST",
     body: JSON.stringify({
       email,
       password,
-      display_name: displayName?.trim() || undefined,
+      first_name: names.firstName.trim(),
+      middle_names: names.middleNames.trim() || null,
+      last_name: names.lastName.trim(),
     }),
   });
 }

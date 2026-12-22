@@ -4,6 +4,38 @@ import { apiRequest, ApiRequestError } from "./client";
 describe("apiRequest", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    window.sessionStorage.clear();
+  });
+
+  it("sends the selected workspace only for property requests", async () => {
+    window.sessionStorage.setItem(
+      "realbalance-active-workspace-id",
+      "workspace-1",
+    );
+    const fetchMock = vi.fn().mockImplementation(() =>
+      Promise.resolve(
+        new Response("{}", {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await apiRequest("properties");
+    await apiRequest("hmrc/enrolments");
+    expect((fetchMock.mock.calls[0][1] as RequestInit).headers).toHaveProperty(
+      "get",
+    );
+    expect(
+      ((fetchMock.mock.calls[0][1] as RequestInit).headers as Headers).get(
+        "X-Workspace-Id",
+      ),
+    ).toBe("workspace-1");
+    expect(
+      ((fetchMock.mock.calls[1][1] as RequestInit).headers as Headers).has(
+        "X-Workspace-Id",
+      ),
+    ).toBe(false);
   });
 
   it("sends requests through the same-origin API path", async () => {
@@ -74,7 +106,9 @@ describe("apiRequest", () => {
       ),
     );
 
-    await expect(apiRequest("hmrc/enrolments/enrolment-1/obligations")).rejects.toMatchObject({
+    await expect(
+      apiRequest("hmrc/enrolments/enrolment-1/obligations"),
+    ).rejects.toMatchObject({
       status: 401,
       code: "session_expired",
     });

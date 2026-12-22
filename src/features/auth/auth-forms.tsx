@@ -21,10 +21,20 @@ const loginSchema = z.object({
 
 const registrationSchema = z
   .object({
-    displayName: z
+    firstName: z
       .string()
       .trim()
-      .max(120, "Name must be 120 characters or fewer"),
+      .min(1, "Enter your first name")
+      .max(120, "First name must be 120 characters or fewer"),
+    middleNames: z
+      .string()
+      .trim()
+      .max(120, "Middle name(s) must be 120 characters or fewer"),
+    lastName: z
+      .string()
+      .trim()
+      .min(1, "Enter your last name")
+      .max(120, "Last name must be 120 characters or fewer"),
     email: z.email("Enter a valid email address").trim(),
     password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(1, "Confirm your password"),
@@ -201,13 +211,13 @@ export function RegistrationForm() {
     formState: { errors, isSubmitting },
   } = useForm<RegistrationValues>({
     resolver: zodResolver(registrationSchema),
-    defaultValues: { displayName: "" },
+    defaultValues: { firstName: "", middleNames: "", lastName: "" },
   });
 
   async function onSubmit(values: RegistrationValues) {
     setRequestError(null);
     try {
-      await register(values.email, values.password, values.displayName);
+      await register(values.email, values.password, values);
       await login(values.email, values.password);
       queryClient.removeQueries({ queryKey: authenticatedUserQueryKey });
       router.replace(returnToAfterAuth());
@@ -223,11 +233,25 @@ export function RegistrationForm() {
     >
       <form className="space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
         <FormField
-          id="display-name"
-          label="Name (optional)"
-          autoComplete="name"
-          error={errors.displayName?.message}
-          {...bind("displayName")}
+          id="first-name"
+          label="First name"
+          autoComplete="given-name"
+          error={errors.firstName?.message}
+          {...bind("firstName")}
+        />
+        <FormField
+          id="middle-names"
+          label="Middle name(s) (optional)"
+          autoComplete="additional-name"
+          error={errors.middleNames?.message}
+          {...bind("middleNames")}
+        />
+        <FormField
+          id="last-name"
+          label="Last name"
+          autoComplete="family-name"
+          error={errors.lastName?.message}
+          {...bind("lastName")}
         />
         <FormField
           id="email"

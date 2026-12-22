@@ -10,6 +10,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from "lucide-react";
+import type { AuthenticatedUser } from "./api";
 
 export type NavigationItem = { label: string; href?: string };
 export type NavigationGroup = {
@@ -22,7 +23,11 @@ export const navigationGroups: readonly NavigationGroup[] = [
   {
     label: "Properties",
     icon: Building2,
-    items: [{ label: "Portfolio" }, { label: "All properties" }],
+    items: [
+      { label: "Portfolio", href: "/properties/portfolio" },
+      { label: "All properties", href: "/properties" },
+      { label: "Owners", href: "/properties/owners" },
+    ],
   },
   {
     label: "Tenancies",
@@ -106,9 +111,20 @@ export const pageNames: Record<string, readonly string[]> = {
   "/home": ["Home"],
   "/dashboard": ["Tax", "MTD for Income Tax"],
   "/hmrc/obligations": ["Tax", "Returns"],
+  "/properties/portfolio": ["Properties", "Portfolio"],
+  "/properties": ["Properties", "All properties"],
+  "/properties/new": ["Properties", "Add property"],
+  "/properties/owners": ["Properties", "Owners"],
+  "/properties/owners/new": ["Properties", "Owners", "Add owner"],
+  "/properties/owners/personal/new": [
+    "Properties",
+    "Owners",
+    "Personal identity",
+  ],
 };
 
 export function activeNavigationGroup(pathname: string): string | null {
+  if (pathname.startsWith("/properties")) return "Properties";
   if (pathname === "/hmrc/obligations") return "Tax";
   return (
     navigationGroups.find((group) =>
@@ -125,6 +141,8 @@ export function accountInitials(name: string): string {
     .join("");
 }
 
-export function firstName(name: string): string {
-  return name.trim().split(/\s+/)[0] || "there";
+export function userDisplayName(user: AuthenticatedUser): string {
+  return [user.first_name, user.middle_names, user.last_name]
+    .filter(Boolean)
+    .join(" ");
 }

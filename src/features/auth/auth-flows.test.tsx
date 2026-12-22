@@ -118,7 +118,9 @@ describe("authentication forms", () => {
     const user = userEvent.setup();
 
     renderForm(<RegistrationForm />);
-    await user.type(screen.getByLabelText("Name (optional)"), "Person Example");
+    await user.type(screen.getByLabelText("First name"), "Person");
+    await user.type(screen.getByLabelText("Middle name(s) (optional)"), "Ann");
+    await user.type(screen.getByLabelText("Last name"), "Example");
     await user.type(screen.getByLabelText("Email"), "person@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.type(screen.getByLabelText("Confirm password"), "different123");
@@ -141,10 +143,28 @@ describe("authentication forms", () => {
         body: JSON.stringify({
           email: "person@example.com",
           password: "password123",
-          display_name: "Person Example",
+          first_name: "Person",
+          middle_names: "Ann",
+          last_name: "Example",
         }),
       }),
     );
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/home"));
+  });
+
+  it("requires first and last names before registration", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+
+    renderForm(<RegistrationForm />);
+    await user.type(screen.getByLabelText("Email"), "person@example.com");
+    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.type(screen.getByLabelText("Confirm password"), "password123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByText("Enter your first name")).toBeVisible();
+    expect(screen.getByText("Enter your last name")).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,469 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Info, Plus, TriangleAlert, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import {
+  getPersonalOwner,
+  listOwners,
+  type ManagedOwner,
+  type RegistrationAllocationInput,
+} from "./api";
+
+export const emptyAllocation: RegistrationAllocationInput = {
+  choice: null,
+  effectiveFrom: "",
+  shares: [],
+};
+
+export function ukToday(): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = (type: string) =>
+    parts.find((part) => part.type === type)?.value;
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+export function formatUkDate(value: string): string {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${value}T12:00:00Z`));
+}
+
+export function formatPercentage(value: string): string {
+  return value.includes(".")
+    ? value.replace(/0+$/, "").replace(/\.$/, "")
+    : value;
+}
+
+export function allocationUnits(value: string): number | null {
+  if (!/^(?:\d{1,3})(?:\.\d{1,4})?$/.test(value)) return null;
+  const [whole, decimal = ""] = value.split(".");
+  return Number(whole) * 10000 + Number(decimal.padEnd(4, "0"));
+}
+
+export function equalShares(count: number): string[] {
+  const base = Math.floor(10000 / count);
+  return Array.from({ length: count }, (_, index) => {
+    const units = base + (index === count - 1 ? 10000 - base * count : 0);
+    return (units / 100).toFixed(2).replace(/\.?0+$/, "");
+  });
+}
+
+export function ownerName(
+  owner: Pick<
+    ManagedOwner,
+    "firstName" | "middleNames" | "lastName" | "companyName"
+  >,
+): string {
+  return (
+    owner.companyName ||
+    [owner.firstName, owner.middleNames, owner.lastName]
+      .filter(Boolean)
+      .join(" ")
+  );
+}
+
+export function AllocationFields({
+  value,
+  onChange,
+}: {
+  value: RegistrationAllocationInput;
+  onChange: (value: RegistrationAllocationInput) => void;
+}) {
+  const [ownerSearch, setOwnerSearch] = useState("");
+  const { data: owners = [], refetch } = useQuery({
+    queryKey: ["property-owners"],
+    queryFn: listOwners,
+  });
+  const { data: personal, refetch: refetchPersonal } = useQuery({
+    queryKey: ["personal-owner"],
+    queryFn: getPersonalOwner,
+  });
+  const choice = (next: RegistrationAllocationInput["choice"]) => {
+    if (!next) return;
+    setOwnerSearch("");
+    if (next === "personal")
+      onChange({
+        ...value,
+        choice: next,
+        shares: personal ? [{ ownerId: personal.id, percentage: "100" }] : [],
+      });
+    if (next === "joint")
+      onChange({
+        ...value,
+        choice: next,
+        shares: personal
+          ? [
+              { ownerId: personal.id, percentage: "50" },
+              { ownerId: "", percentage: "50" },
+            ]
+          : [],
+      });
+    if (next === "company")
+      onChange({
+        ...value,
+        choice: next,
+        shares: [{ ownerId: "", percentage: "100" }],
+      });
+  };
+  const add = () => {
+    const shares = [...value.shares, { ownerId: "", percentage: "0" }];
+    const customised = value.shares.some(
+      (share, index) =>
+        share.percentage !== equalShares(value.shares.length)[index],
+    );
+    if (!customised) {
+      const percentages = equalShares(shares.length);
+      shares.forEach((share, index) => {
+        share.percentage = percentages[index];
+      });
+    }
+    onChange({ ...value, shares });
+  };
+  const updateShare = (
+    index: number,
+    patch: Partial<RegistrationAllocationInput["shares"][number]>,
+  ) => {
+    const shares = value.shares.map((share, current) =>
+      current === index ? { ...share, ...patch } : share,
+    );
+    if (patch.percentage !== undefined && shares.length === 2) {
+      const units = allocationUnits(patch.percentage);
+      if (units !== null && units <= 1000000)
+        shares[1 - index].percentage = ((1000000 - units) / 10000).toString();
+    }
+    onChange({ ...value, shares });
+  };
+  const total = value.shares.reduce<number | null>((sum, share) => {
+    const units = allocationUnits(share.percentage);
+    return sum === null || units === null ? null : sum + units;
+  }, 0);
+  const equal =
+    value.shares.length > 1 &&
+    value.shares.every(
+      (share) =>
+        allocationUnits(share.percentage) === 1000000 / value.shares.length,
+    );
+  const availableOwners = owners.filter((owner) =>
+    ownerName(owner)
+      .toLocaleLowerCase("en-GB")
+      .includes(ownerSearch.toLocaleLowerCase("en-GB")),
+  );
+  return (
+    <div className="space-y-6">
+      <fieldset>
+        <legend className="text-app-foreground text-sm font-medium">
+          How is the property owned?
+        </legend>
+        <div className="mt-3 space-y-2">
+          {(
+            [
+              [
+                "personal",
+                "I own it personally",
+                "I am the sole owner of the property.",
+              ],
+              [
+                "joint",
+                "I own it jointly",
+                "I own the property with one or more other people.",
+              ],
+              [
+                "company",
+                "It is owned by a limited company",
+                "The property is owned through a limited company.",
+              ],
+            ] as const
+          ).map(([id, title, description]) => (
+            <label
+              key={id}
+              className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3 ${value.choice === id ? "border-app-accent bg-app-selected" : "border-app-border bg-card"}`}
+            >
+              <input
+                type="radio"
+                name="ownership-choice"
+                className="accent-app-accent size-4"
+                checked={value.choice === id}
+                onChange={() => choice(id)}
+              />
+              <span>
+                <span className="text-app-foreground block text-sm font-medium">
+                  {title}
+                </span>
+                <span className="text-app-secondary text-xs">
+                  {description}
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {value.choice === "company" && (
+        <div
+          role="note"
+          className="text-app-foreground border-warning-border bg-warning-surface flex gap-3 rounded-lg border p-4 text-sm"
+        >
+          <TriangleAlert
+            aria-hidden="true"
+            className="text-warning-foreground mt-0.5 size-4 shrink-0"
+          />
+          <div>
+            <p className="font-medium">Limited company tax reporting</p>
+            <p className="mt-1">
+              Company-owned properties are not subject to MTD for Income Tax.
+              Corporation Tax returns and annual accounts filing are not
+              currently supported by RealBalance.
+            </p>
+            <p className="mt-2">
+              You can still manage your properties, tenancies, compliance,
+              rental income and expenses.
+            </p>
+          </div>
+        </div>
+      )}
+      {(value.choice === "personal" || value.choice === "joint") &&
+        !personal && (
+          <div className="border-app-border bg-app-subtle rounded-lg border p-4 text-sm">
+            <p>Set up your personal owner identity to continue.</p>
+            <Link
+              className="text-app-accent mt-2 inline-block underline"
+              href="/properties/owners/personal/new?returnTo=/properties/new"
+            >
+              Set up personal identity
+            </Link>
+            <button
+              type="button"
+              className="text-app-accent ml-4 underline"
+              onClick={() => {
+                void refetchPersonal();
+                void refetch();
+              }}
+            >
+              I’ve set it up
+            </button>
+          </div>
+        )}
+      {value.choice === "joint" && personal && (
+        <div className="space-y-3">
+          <div>
+            <h3 className="text-app-foreground text-sm font-medium">
+              Income and expense split
+            </h3>
+            <p className="text-app-secondary text-xs">
+              How is rental income and expenditure shared for tax purposes?
+            </p>
+          </div>
+          <Input
+            aria-label="Search available owners"
+            placeholder="Search owners"
+            value={ownerSearch}
+            onChange={(event) => setOwnerSearch(event.target.value)}
+          />
+          {value.shares.map((share, index) => (
+            <div
+              key={index}
+              className="grid grid-cols-[1fr_7rem_auto] items-end gap-3"
+            >
+              <label className="text-sm">
+                Owner
+                {index === 0 ? (
+                  <span className="border-app-border mt-1.5 block rounded-lg border px-3 py-2">
+                    {ownerName(personal)}
+                  </span>
+                ) : (
+                  <select
+                    aria-label={`Owner ${index + 1}`}
+                    className="border-app-border mt-1.5 h-10 w-full rounded-lg border px-3"
+                    value={share.ownerId}
+                    onChange={(event) =>
+                      updateShare(index, { ownerId: event.target.value })
+                    }
+                  >
+                    <option value="">Select an owner</option>
+                    {owners
+                      .filter(
+                        (owner) =>
+                          owner.id === share.ownerId ||
+                          availableOwners.some(
+                            (available) => available.id === owner.id,
+                          ),
+                      )
+                      .filter(
+                        (owner) =>
+                          owner.ownerType === "individual" &&
+                          !owner.isPersonalIdentity,
+                      )
+                      .map((owner) => (
+                        <option
+                          key={owner.id}
+                          value={owner.id}
+                          disabled={value.shares.some(
+                            (item, at) =>
+                              at !== index && item.ownerId === owner.id,
+                          )}
+                        >
+                          {ownerName(owner)}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </label>
+              <label className="text-sm">
+                Share (%)
+                <Input
+                  className="mt-1.5"
+                  inputMode="decimal"
+                  value={share.percentage}
+                  onChange={(event) =>
+                    updateShare(index, { percentage: event.target.value })
+                  }
+                />
+              </label>
+              {index > 1 ? (
+                <button
+                  type="button"
+                  aria-label={`Remove owner ${index + 1}`}
+                  className="mb-2"
+                  onClick={() =>
+                    onChange({
+                      ...value,
+                      shares: value.shares.filter((_, at) => at !== index),
+                    })
+                  }
+                >
+                  <X className="size-4" />
+                </button>
+              ) : (
+                <span />
+              )}
+            </div>
+          ))}
+          <button
+            type="button"
+            className="text-app-accent inline-flex items-center gap-1 text-sm"
+            onClick={add}
+          >
+            <Plus className="size-4" /> Add another owner
+          </button>
+          <p className="text-app-secondary text-xs">
+            Can’t find an owner?{" "}
+            <Link
+              className="text-app-accent underline"
+              href="/properties/owners?returnTo=/properties/new"
+            >
+              Add one in Owners
+            </Link>
+            .
+          </p>
+          <p className="text-sm">
+            Total allocation:{" "}
+            <strong>{total === null ? "Invalid" : `${total / 10000}%`}</strong>
+          </p>
+          <p className="bg-app-subtle text-app-secondary flex gap-2 rounded-lg p-3 text-xs">
+            <Info className="size-4 shrink-0" />
+            {equal ? (
+              "Rental income is generally split equally between married couples and civil partners living together."
+            ) : (
+              <>
+                Check that these percentages reflect your tax reporting
+                arrangements, including{" "}
+                <a
+                  className="text-app-accent underline"
+                  href="https://www.gov.uk/government/publications/income-tax-declaration-of-beneficial-interests-in-joint-property-and-income-17"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Form 17
+                </a>{" "}
+                where applicable.
+              </>
+            )}
+          </p>
+        </div>
+      )}
+      {value.choice === "company" && (
+        <div>
+          <Input
+            aria-label="Search available companies"
+            className="mb-3"
+            placeholder="Search companies"
+            value={ownerSearch}
+            onChange={(event) => setOwnerSearch(event.target.value)}
+          />
+          <label className="block text-sm">
+            Company
+            <select
+              className="border-app-border mt-1.5 h-10 w-full rounded-lg border px-3"
+              value={value.shares[0]?.ownerId || ""}
+              onChange={(event) =>
+                onChange({
+                  ...value,
+                  shares: [{ ownerId: event.target.value, percentage: "100" }],
+                })
+              }
+            >
+              <option value="">Select a company</option>
+              {owners
+                .filter(
+                  (owner) =>
+                    owner.id === value.shares[0]?.ownerId ||
+                    availableOwners.some(
+                      (available) => available.id === owner.id,
+                    ),
+                )
+                .filter((owner) => owner.ownerType === "company")
+                .map((owner) => (
+                  <option key={owner.id} value={owner.id}>
+                    {ownerName(owner)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <p className="text-app-secondary mt-2 text-xs">
+            Can’t find the company?{" "}
+            <Link
+              className="text-app-accent underline"
+              href="/properties/owners?returnTo=/properties/new"
+            >
+              Add it in Owners
+            </Link>
+            .
+          </p>
+        </div>
+      )}
+      {value.choice && (
+        <label className="block text-sm font-medium">
+          {value.choice === "joint"
+            ? "Allocation start date"
+            : "Ownership start date"}
+          <span className="text-app-secondary mt-1 block text-xs font-normal">
+            {value.choice === "joint"
+              ? "When did this income and expense split begin?"
+              : "When did the current ownership begin?"}
+          </span>
+          <Input
+            type="date"
+            className="mt-1.5 max-w-xs"
+            value={value.effectiveFrom}
+            max={ukToday()}
+            onChange={(event) =>
+              onChange({ ...value, effectiveFrom: event.target.value })
+            }
+            required
+          />
+        </label>
+      )}
+    </div>
+  );
+}

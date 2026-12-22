@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   accountInitials,
   activeNavigationGroup,
-  firstName,
   navigationGroups,
+  userDisplayName,
 } from "./navigation";
 
 describe("authenticated navigation", () => {
@@ -31,7 +31,16 @@ describe("authenticated navigation", () => {
     expect(activeNavigationGroup("/dashboard")).toBe("Tax");
     expect(activeNavigationGroup("/hmrc/obligations")).toBe("Tax");
     expect(activeNavigationGroup("/home")).toBeNull();
+    expect(activeNavigationGroup("/properties/new")).toBe("Properties");
     expect(accountInitials("Abhishek Jain")).toBe("AJ");
-    expect(firstName("Abhishek Jain")).toBe("Abhishek");
+    expect(
+      userDisplayName({
+        id: "user-1",
+        email: "abhishek@example.test",
+        first_name: "Abhishek",
+        middle_names: "Kumar",
+        last_name: "Jain",
+      }),
+    ).toBe("Abhishek Kumar Jain");
   });
 });

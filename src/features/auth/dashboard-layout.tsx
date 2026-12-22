@@ -6,16 +6,33 @@ import {
   useEffect,
   useRef,
   useState,
+  createContext,
+  useContext,
   type ReactNode,
 } from "react";
 import { Bell, ChevronRight, CircleHelp, Menu } from "lucide-react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { ApiRequestError } from "@/lib/api/client";
 import { logout } from "./api";
 import { pageNames } from "./navigation";
 import { SidebarNavigation } from "./sidebar-navigation";
 import { useAuthenticatedUser } from "./use-authenticated-user";
+import {
+  ACTIVE_WORKSPACE_KEY,
+  listWorkspaces,
+  type Workspace,
+} from "@/features/workspaces/api";
+
+export const WorkspaceSelectionContext = createContext<Workspace | null>(null);
+
+export const useWorkspaceSelection = () =>
+  useContext(WorkspaceSelectionContext);
 
 function LoadingAuth() {
   return (
@@ -43,8 +60,64 @@ export function DashboardLayout({
     refetch,
   } = useAuthenticatedUser(!preview);
   const queryClient = useQueryClient();
+  const pendingWorkspaceWrites = useIsMutating({
+    mutationKey: ["workspace-write"],
+  });
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
+  const userId = user?.id;
+  const {
+    data: workspaces,
+    error: workspaceError,
+    refetch: refetchWorkspaces,
+  } = useQuery({
+    queryKey: ["workspaces", userId],
+    queryFn: listWorkspaces,
+    enabled: !!user && !preview,
+    retry: false,
+  });
+  useEffect(() => {
+    if (!userId || !workspaces) return;
+    const saved = window.sessionStorage.getItem(
+      `realbalance-workspace:${userId}`,
+    );
+    const selected = workspaces.some((workspace) => workspace.id === saved)
+      ? saved
+      : null;
+    window.sessionStorage.removeItem(ACTIVE_WORKSPACE_KEY);
+    if (selected) window.sessionStorage.setItem(ACTIVE_WORKSPACE_KEY, selected);
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setWorkspaceId(selected);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId, workspaces]);
+  const selectWorkspace = (id: string) => {
+    if (
+      pendingWorkspaceWrites > 0 ||
+      !user ||
+      !workspaces?.some((workspace) => workspace.id === id)
+    )
+      return;
+    window.sessionStorage.setItem(`realbalance-workspace:${user.id}`, id);
+    window.sessionStorage.setItem(ACTIVE_WORKSPACE_KEY, id);
+    queryClient.removeQueries({
+      predicate: ({ queryKey }) =>
+        [
+          "properties",
+          "property",
+          "property-owners",
+          "property-owner",
+          "personal-owner",
+        ].includes(String(queryKey[0])),
+    });
+    setWorkspaceId(id);
+  };
+  const selectedWorkspace =
+    workspaces?.find((workspace) => workspace.id === workspaceId) ?? null;
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const wasMobileOpen = useRef(false);
   const closeMobile = useCallback(() => setMobileOpen(false), []);
@@ -56,6 +129,7 @@ export function DashboardLayout({
     mutationFn: logout,
     onSuccess: () => {
       queryClient.clear();
+      window.sessionStorage.removeItem(ACTIVE_WORKSPACE_KEY);
       router.replace("/login");
     },
   });
@@ -94,7 +168,11 @@ export function DashboardLayout({
       </main>
     );
 
-  const crumbs = pageNames[pathname] ?? ["Home"];
+  const crumbs =
+    pageNames[pathname] ??
+    (pathname.startsWith("/properties/")
+      ? ["Properties", "Property details"]
+      : ["Home"]);
   return (
     <div className="authenticated-app flex min-h-dvh min-w-0">
       <SidebarNavigation
@@ -144,6 +222,25 @@ export function DashboardLayout({
             </nav>
           </div>
           <div className="flex shrink-0 items-center gap-1">
+            {!preview && workspaces && (
+              <label className="text-app-secondary mr-2 flex items-center gap-2 text-xs">
+                <span className="hidden sm:inline">Workspace</span>
+                <select
+                  aria-label="Workspace"
+                  className="border-app-border bg-background text-app-foreground max-w-40 min-w-28 rounded-md border px-2 py-1.5 text-sm"
+                  value={workspaceId ?? ""}
+                  disabled={pendingWorkspaceWrites > 0}
+                  onChange={(event) => selectWorkspace(event.target.value)}
+                >
+                  <option value="">Choose workspace</option>
+                  {workspaces.map((workspace) => (
+                    <option key={workspace.id} value={workspace.id}>
+                      {workspace.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <button
               type="button"
               disabled
@@ -170,7 +267,33 @@ export function DashboardLayout({
             {logoutMutation.error.message}
           </p>
         )}
-        <div className="min-w-0">{children}</div>
+        {pathname.startsWith("/properties") &&
+        !preview &&
+        !selectedWorkspace ? (
+          <main className="mx-auto max-w-xl px-5 py-12" role="status">
+            <h1 className="text-app-foreground text-xl font-medium">
+              Choose a workspace
+            </h1>
+            <p className="text-app-secondary mt-2 text-sm">
+              Select a workspace above to manage its properties.
+            </p>
+            {workspaceError && (
+              <button
+                type="button"
+                className="text-app-accent mt-3 text-sm"
+                onClick={() => void refetchWorkspaces()}
+              >
+                Unable to load workspaces. Try again
+              </button>
+            )}
+          </main>
+        ) : (
+          <WorkspaceSelectionContext.Provider value={selectedWorkspace}>
+            <div className="min-w-0" key={workspaceId ?? "none"}>
+              {children}
+            </div>
+          </WorkspaceSelectionContext.Provider>
+        )}
       </div>
     </div>
   );

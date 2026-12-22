@@ -1,9 +1,21 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useMutation,
+  useQuery,
+} from "@tanstack/react-query";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthSessionRedirect } from "./auth-session-redirect";
-import { DashboardLayout } from "./dashboard-layout";
+import { DashboardLayout, useWorkspaceSelection } from "./dashboard-layout";
+import { apiRequest } from "@/lib/api/client";
+import { listWorkspaces } from "@/features/workspaces/api";
+
+vi.mock("@/features/workspaces/api", () => ({
+  ACTIVE_WORKSPACE_KEY: "realbalance-active-workspace-id",
+  listWorkspaces: vi.fn(async () => []),
+}));
 
 const { router } = vi.hoisted(() => ({ router: { replace: vi.fn() } }));
 
@@ -35,9 +47,29 @@ function jsonResponse(body: unknown, status = 200) {
   });
 }
 
+function PropertyReadProbe() {
+  const workspace = useWorkspaceSelection();
+  const { data } = useQuery({
+    queryKey: ["property", "switch-probe"],
+    queryFn: () => apiRequest<{ name: string }>("properties/switch-probe"),
+    enabled: !!workspace,
+  });
+  return <p>{data?.name ?? "Loading property"}</p>;
+}
+
+function WorkspaceWriteProbe({ write }: { write: () => Promise<void> }) {
+  const mutation = useMutation({
+    mutationKey: ["workspace-write"],
+    mutationFn: write,
+  });
+  return <button onClick={() => mutation.mutate()}>Save property</button>;
+}
+
 describe("authenticated dashboard layout", () => {
   beforeEach(() => {
     router.replace.mockClear();
+    window.sessionStorage.clear();
+    vi.mocked(listWorkspaces).mockResolvedValue([]);
     window.history.replaceState(null, "", "/hmrc/obligations?taxYear=2026-27");
   });
 
@@ -70,13 +102,15 @@ describe("authenticated dashboard layout", () => {
       jsonResponse({
         id: "user-1",
         email: "person@example.com",
-        display_name: "Person",
+        first_name: "Person",
+        middle_names: null,
+        last_name: "Example",
       }),
     );
     expect(
       await screen.findByRole("heading", { name: "Protected content" }),
     ).toBeVisible();
-    expect(screen.getByText("Person")).toBeVisible();
+    expect(screen.getByText("Person Example")).toBeVisible();
     expect(
       screen.getByRole("navigation", { name: "Breadcrumbs" }),
     ).toHaveTextContent("Returns");
@@ -84,6 +118,146 @@ describe("authenticated dashboard layout", () => {
       "aria-expanded",
       "true",
     );
+  });
+
+  it("requires an explicit workspace choice even with one membership", async () => {
+    vi.mocked(listWorkspaces).mockResolvedValue([
+      {
+        id: "workspace-1",
+        name: "First",
+        role: "owner",
+        createdAt: "2026-01-01",
+      },
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          id: "user-1",
+          email: "person@example.com",
+          first_name: "Person",
+          middle_names: null,
+          last_name: "Example",
+        }),
+      ),
+    );
+    renderLayout();
+    const select = await screen.findByRole("combobox", { name: "Workspace" });
+    expect(select).toHaveValue("");
+    expect(
+      window.sessionStorage.getItem("realbalance-active-workspace-id"),
+    ).toBeNull();
+    await userEvent.setup().selectOptions(select, "workspace-1");
+    expect(
+      window.sessionStorage.getItem("realbalance-active-workspace-id"),
+    ).toBe("workspace-1");
+  });
+
+  it("keeps a previous workspace's delayed read out of the selected workspace", async () => {
+    const workspaces = [
+      {
+        id: "workspace-a",
+        name: "A",
+        role: "owner" as const,
+        createdAt: "2026-01-01",
+      },
+      {
+        id: "workspace-b",
+        name: "B",
+        role: "member" as const,
+        createdAt: "2026-01-02",
+      },
+    ];
+    vi.mocked(listWorkspaces).mockResolvedValue(workspaces);
+    sessionStorage.setItem("realbalance-workspace:user-1", "workspace-a");
+    let finishOldRead!: (response: Response) => void;
+    const fetchMock = vi.fn((url: string) => {
+      if (url === "/api/auth/me")
+        return Promise.resolve(
+          jsonResponse({
+            id: "user-1",
+            email: "person@example.com",
+            first_name: "Person",
+            middle_names: null,
+            last_name: "Example",
+          }),
+        );
+      if (
+        sessionStorage.getItem("realbalance-active-workspace-id") ===
+        "workspace-a"
+      )
+        return new Promise<Response>((resolve) => {
+          finishOldRead = resolve;
+        });
+      return Promise.resolve(jsonResponse({ name: "Property B" }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <DashboardLayout>
+          <PropertyReadProbe />
+        </DashboardLayout>
+      </QueryClientProvider>,
+    );
+    const select = await screen.findByRole("combobox", { name: "Workspace" });
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/properties/switch-probe",
+        expect.anything(),
+      ),
+    );
+    await userEvent.setup().selectOptions(select, "workspace-b");
+    expect(await screen.findByText("Property B")).toBeVisible();
+    await act(async () => finishOldRead(jsonResponse({ name: "Property A" })));
+    expect(screen.getByText("Property B")).toBeVisible();
+    expect(screen.queryByText("Property A")).toBeNull();
+  });
+
+  it("disables workspace switching while a property write is pending", async () => {
+    vi.mocked(listWorkspaces).mockResolvedValue([
+      { id: "workspace-a", name: "A", role: "owner", createdAt: "2026-01-01" },
+      { id: "workspace-b", name: "B", role: "member", createdAt: "2026-01-02" },
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          id: "user-1",
+          email: "person@example.com",
+          first_name: "Person",
+          middle_names: null,
+          last_name: "Example",
+        }),
+      ),
+    );
+    let finishWrite!: () => void;
+    const write = () =>
+      new Promise<void>((resolve) => {
+        finishWrite = resolve;
+      });
+    render(
+      <QueryClientProvider
+        client={
+          new QueryClient({ defaultOptions: { queries: { retry: false } } })
+        }
+      >
+        <DashboardLayout>
+          <WorkspaceWriteProbe write={write} />
+        </DashboardLayout>
+      </QueryClientProvider>,
+    );
+    const select = await screen.findByRole("combobox", { name: "Workspace" });
+    await userEvent.setup().selectOptions(select, "workspace-a");
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Save property" }));
+    await waitFor(() => expect(select).toBeDisabled());
+    finishWrite();
+    await waitFor(() => expect(select).toBeEnabled());
   });
 
   it("redirects invalid sessions to login with the requested internal page", async () => {
@@ -119,7 +293,9 @@ describe("authenticated dashboard layout", () => {
         jsonResponse({
           id: "user-1",
           email: "person@example.com",
-          display_name: null,
+          first_name: "Person",
+          middle_names: null,
+          last_name: "Example",
         }),
       )
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -131,7 +307,7 @@ describe("authenticated dashboard layout", () => {
     queryClient.setQueryData(["hmrc", "private"], { data: "user-specific" });
     await user.click(
       screen.getByRole("button", {
-        name: "Account menu for person@example.com",
+        name: "Account menu for Person Example",
       }),
     );
     await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
@@ -155,7 +331,9 @@ describe("authenticated dashboard layout", () => {
     queryClient.setQueryData(["auth", "me"], {
       id: "user-1",
       email: "one@example.com",
-      display_name: "One",
+      first_name: "One",
+      middle_names: null,
+      last_name: "Example",
     });
     queryClient.setQueryData(["hmrc", "private"], { data: "user-one" });
     vi.stubGlobal(
@@ -164,16 +342,18 @@ describe("authenticated dashboard layout", () => {
         jsonResponse({
           id: "user-2",
           email: "two@example.com",
-          display_name: "Two",
+          first_name: "Two",
+          middle_names: null,
+          last_name: "Example",
         }),
       ),
     );
 
     renderLayout(queryClient);
-    await screen.findByText("One");
+    await screen.findByText("One Example");
     await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
 
-    await waitFor(() => expect(screen.getByText("Two")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("Two Example")).toBeVisible());
     expect(queryClient.getQueryData(["hmrc", "private"])).toBeUndefined();
   });
 });

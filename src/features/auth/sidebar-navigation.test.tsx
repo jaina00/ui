@@ -13,7 +13,9 @@ const { path } = vi.hoisted(() => ({ path: { value: "/home" } }));
 vi.mock("next/navigation", () => ({ usePathname: () => path.value }));
 const user = {
   id: "user-1",
-  display_name: "Abhishek Jain",
+  first_name: "Abhishek",
+  middle_names: null,
+  last_name: "Jain",
   email: "abhishek@example.com",
 };
 function show(open = false, onClose = vi.fn(), onSignOut = vi.fn()) {
@@ -69,8 +71,8 @@ describe("sidebar navigation", () => {
       within(nav).getByRole("button", { name: "Tax", hidden: true }),
     ).toHaveAttribute("aria-expanded", "false");
     expect(
-      within(nav).getByRole("button", { name: "All properties", hidden: true }),
-    ).toBeDisabled();
+      within(nav).getByRole("link", { name: "All properties", hidden: true }),
+    ).toHaveAttribute("href", "/properties");
   });
 
   it("expands the active tax route and exposes the user's actual initials and sign-out", async () => {

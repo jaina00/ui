@@ -12,6 +12,13 @@ test("the frontend foundation page loads", async ({ page }) => {
 test("Income Tax onboarding resumes at business selection after HMRC authorisation", async ({
   page,
 }) => {
+  await page.route("**/api/workspaces", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: "[]",
+    }),
+  );
   let connected = false;
   let refreshCount = 0;
   let selected: string[] = [];
@@ -24,7 +31,9 @@ test("Income Tax onboarding resumes at business selection after HMRC authorisati
       body: JSON.stringify({
         id: "user-1",
         email: "income@example.test",
-        display_name: "Alex",
+        first_name: "Alex",
+        middle_names: null,
+        last_name: "Smith",
       }),
     }),
   );

@@ -18,6 +18,7 @@ import {
   activeNavigationGroup,
   homeNavigation,
   navigationGroups,
+  userDisplayName,
 } from "./navigation";
 
 const itemClass =
@@ -69,10 +70,10 @@ export function SidebarNavigation({
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [accountOpen]);
-  const displayName = user?.display_name?.trim() || user?.email || "Account";
-  const initials = accountInitials(
-    user?.display_name?.trim() || user?.email?.split("@")[0] || "A",
-  );
+  const displayName = user ? userDisplayName(user) : "Account";
+  const initials = user
+    ? accountInitials(`${user.first_name} ${user.last_name}`)
+    : "A";
   const homeActive = pathname === homeNavigation.href;
 
   return (

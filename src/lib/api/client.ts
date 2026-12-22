@@ -20,6 +20,12 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const apiPath = path.replace(/^\/+/, "");
   const headers = new Headers(init.headers);
+  if (apiPath.startsWith("properties") && typeof window !== "undefined") {
+    const workspaceId = window.sessionStorage.getItem(
+      "realbalance-active-workspace-id",
+    );
+    if (workspaceId) headers.set("X-Workspace-Id", workspaceId);
+  }
   if (init.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }

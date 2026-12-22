@@ -2,18 +2,29 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HomePage } from "./home-page";
+import { WorkspaceSelectionContext } from "@/features/auth/dashboard-layout";
 
-function show(name: string | null) {
+function show(firstName: string, propertyCount?: number) {
   vi.stubGlobal(
     "fetch",
-    vi.fn().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          id: "user-1",
-          email: "abhishek@example.com",
-          display_name: name,
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
+    vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(
+            url.includes("/api/properties")
+              ? propertyCount === undefined
+                ? {}
+                : { total: propertyCount, properties: [] }
+              : {
+                  id: "user-1",
+                  email: "abhishek@example.com",
+                  first_name: firstName,
+                  middle_names: null,
+                  last_name: "Jain",
+                },
+          ),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
       ),
     ),
   );
@@ -22,7 +33,16 @@ function show(name: string | null) {
   });
   render(
     <QueryClientProvider client={client}>
-      <HomePage />
+      <WorkspaceSelectionContext.Provider
+        value={{
+          id: "workspace-1",
+          name: "Test",
+          createdAt: "2026-01-01",
+          role: "owner",
+        }}
+      >
+        <HomePage />
+      </WorkspaceSelectionContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -33,7 +53,7 @@ describe("authenticated home", () => {
     vi.unstubAllGlobals();
   });
   it("welcomes the signed-in user and does not fabricate counts or activities", async () => {
-    show("Abhishek Jain");
+    show("Abhishek");
     expect(
       await screen.findByRole("heading", { name: "Welcome, Abhishek" }),
     ).toBeVisible();
@@ -50,10 +70,11 @@ describe("authenticated home", () => {
       ),
     ).toBeVisible();
   });
-  it("uses a neutral greeting when the account has no name", async () => {
-    show(null);
+  it("shows the persisted registered property count", async () => {
+    show("Abhishek", 3);
+    expect(await screen.findByText("3")).toBeVisible();
     expect(
-      await screen.findByRole("heading", { name: "Welcome, there" }),
-    ).toBeVisible();
+      screen.getByLabelText("Tenancies count unavailable"),
+    ).toHaveTextContent("—");
   });
 });
