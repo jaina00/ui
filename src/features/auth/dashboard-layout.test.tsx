@@ -171,7 +171,7 @@ describe("authenticated dashboard layout", () => {
       {
         id: "workspace-b",
         name: "B",
-        role: "member" as const,
+        role: "full_access" as const,
         createdAt: "2026-01-02",
       },
     ];
@@ -234,7 +234,12 @@ describe("authenticated dashboard layout", () => {
     router.pathname = "/properties/old-property";
     vi.mocked(listWorkspaces).mockResolvedValue([
       { id: "workspace-a", name: "A", role: "owner", createdAt: "2026-01-01" },
-      { id: "workspace-b", name: "B", role: "member", createdAt: "2026-01-02" },
+      {
+        id: "workspace-b",
+        name: "B",
+        role: "full_access",
+        createdAt: "2026-01-02",
+      },
     ]);
     sessionStorage.setItem("realbalance-workspace:user-1", "workspace-a");
     vi.stubGlobal(
@@ -275,7 +280,12 @@ describe("authenticated dashboard layout", () => {
   it("disables workspace switching while a property write is pending", async () => {
     vi.mocked(listWorkspaces).mockResolvedValue([
       { id: "workspace-a", name: "A", role: "owner", createdAt: "2026-01-01" },
-      { id: "workspace-b", name: "B", role: "member", createdAt: "2026-01-02" },
+      {
+        id: "workspace-b",
+        name: "B",
+        role: "full_access",
+        createdAt: "2026-01-02",
+      },
     ]);
     vi.stubGlobal(
       "fetch",

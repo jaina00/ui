@@ -168,6 +168,9 @@ export function DashboardLayout({
   return (
     <div className="authenticated-app flex min-h-dvh min-w-0">
       <SidebarNavigation
+        restrictedPropertyAccess={
+          selectedWorkspace?.role === "restricted_access"
+        }
         key={pathname}
         user={user}
         open={mobileOpen}
@@ -259,7 +262,8 @@ export function DashboardLayout({
             {logoutMutation.error.message}
           </p>
         )}
-        {pathname.startsWith("/properties") &&
+        {(pathname.startsWith("/properties") ||
+          pathname.startsWith("/settings")) &&
         !preview &&
         !selectedWorkspace ? (
           <main className="mx-auto max-w-xl px-5 py-12" role="status">

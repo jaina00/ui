@@ -32,12 +32,14 @@ export function SidebarNavigation({
   onClose,
   onSignOut,
   signingOut,
+  restrictedPropertyAccess = false,
 }: {
   user: AuthenticatedUser | undefined;
   open: boolean;
   onClose: () => void;
   onSignOut: () => void;
   signingOut: boolean;
+  restrictedPropertyAccess?: boolean;
 }) {
   const pathname = usePathname();
   const [expanded, setExpanded] = useState<string | null>(() =>
@@ -163,47 +165,57 @@ export function SidebarNavigation({
                   hidden={!selected}
                   className="border-app-border ml-[21px] space-y-0.5 border-l pt-1 pb-2 pl-3"
                 >
-                  {group.items.map((item) =>
-                    item.href ? (
-                      <Link
-                        key={item.label}
-                        href={item.href}
-                        aria-current={
-                          pathname === item.href ? "page" : undefined
-                        }
-                        className={`${itemClass} min-h-10 px-3 ${pathname === item.href ? activeClass : idleClass}`}
-                        onClick={onClose}
-                      >
-                        {item.label}
-                      </Link>
-                    ) : (
-                      <button
-                        key={item.label}
-                        type="button"
-                        disabled
-                        className={`${itemClass} text-app-secondary min-h-10 cursor-default px-3 disabled:opacity-80`}
-                      >
-                        {item.label}
-                      </button>
-                    ),
-                  )}
+                  {group.items
+                    .filter(
+                      (item) =>
+                        !(
+                          restrictedPropertyAccess &&
+                          group.label === "Properties" &&
+                          item.label === "Owners"
+                        ),
+                    )
+                    .map((item) =>
+                      item.href ? (
+                        <Link
+                          key={item.label}
+                          href={item.href}
+                          aria-current={
+                            pathname === item.href ? "page" : undefined
+                          }
+                          className={`${itemClass} min-h-10 px-3 ${pathname === item.href ? activeClass : idleClass}`}
+                          onClick={onClose}
+                        >
+                          {item.label}
+                        </Link>
+                      ) : (
+                        <button
+                          key={item.label}
+                          type="button"
+                          disabled
+                          className={`${itemClass} text-app-secondary min-h-10 cursor-default px-3 disabled:opacity-80`}
+                        >
+                          {item.label}
+                        </button>
+                      ),
+                    )}
                 </div>
               </div>
             );
           })}
         </nav>
         <div className="border-app-border shrink-0 border-t px-3 py-3">
-          <button
-            type="button"
-            disabled
-            className={`${itemClass} text-app-secondary cursor-default disabled:opacity-80`}
+          <Link
+            href="/settings/members"
+            aria-current={pathname === "/settings/members" ? "page" : undefined}
+            onClick={onClose}
+            className={`${itemClass} ${pathname === "/settings/members" ? activeClass : idleClass}`}
           >
             <Settings2
               aria-hidden="true"
               className="size-[18px] stroke-[1.7]"
             />
             Settings
-          </button>
+          </Link>
           <button
             type="button"
             disabled

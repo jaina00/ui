@@ -121,6 +121,7 @@ export const pageNames: Record<string, readonly string[]> = {
     "Owners",
     "Your owner identity",
   ],
+  "/settings/members": ["Settings", "Members"],
 };
 
 export function activeNavigationGroup(pathname: string): string | null {

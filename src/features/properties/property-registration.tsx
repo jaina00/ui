@@ -61,7 +61,7 @@ export function PropertyRegistration() {
   const { data: owners = [] } = useQuery({
     queryKey: ["property-owners", workspaceId],
     queryFn: () => listOwners(workspaceId!),
-    enabled: !!workspaceId,
+    enabled: !!workspaceId && workspace?.role !== "restricted_access",
     staleTime: 30_000,
   });
   const currentUserOwner = owners.find((owner) => owner.isCurrentUser);
@@ -204,6 +204,24 @@ export function PropertyRegistration() {
     setError("");
     setStep(step + 1);
   };
+  if (workspace?.role === "restricted_access") {
+    return (
+      <main className="mx-auto max-w-4xl px-5 py-9 sm:px-8">
+        <h1 className="text-xl font-medium">
+          Property registration unavailable
+        </h1>
+        <p className="text-app-secondary mt-2 text-sm">
+          Your workspace access is limited to assigned properties.
+        </p>
+        <Link
+          href="/properties"
+          className="text-app-accent mt-4 inline-block text-sm hover:underline"
+        >
+          View properties
+        </Link>
+      </main>
+    );
+  }
   return (
     <main className="mx-auto w-full max-w-4xl px-5 py-9 sm:px-8 lg:py-12">
       <h1 className="text-app-foreground text-[29px] font-medium tracking-tight">

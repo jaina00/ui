@@ -80,6 +80,7 @@ export type PropertyRecord = {
   }[];
   mortgage: MortgageInput;
 };
+export type RestrictedPropertyRecord = { property: PropertySummary };
 export type AddressSuggestion = {
   id: string;
   label: string;
@@ -134,7 +135,10 @@ export async function listAllProperties(
   return { properties, total };
 }
 export const getProperty = (workspaceId: string, id: string) =>
-  workspaceRequest<PropertyRecord>(workspaceId, `properties/${id}`);
+  workspaceRequest<PropertyRecord | RestrictedPropertyRecord>(
+    workspaceId,
+    `properties/${id}`,
+  );
 export const listOwners = (workspaceId: string) =>
   workspaceRequest<ManagedOwner[]>(workspaceId, "properties/owners");
 export const getOwner = (workspaceId: string, id: string) =>

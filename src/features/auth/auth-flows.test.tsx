@@ -109,7 +109,14 @@ describe("authentication forms", () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        jsonResponse({ user_id: "user-1", email: "person@example.com" }, 201),
+        jsonResponse(
+          {
+            user_id: "user-1",
+            email: "person@example.com",
+            workspace_id: "workspace-1",
+          },
+          201,
+        ),
       )
       .mockResolvedValueOnce(
         jsonResponse({ id: "user-1", email: "person@example.com" }),
@@ -149,7 +156,11 @@ describe("authentication forms", () => {
         }),
       }),
     );
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/home"));
+    await waitFor(() =>
+      expect(router.replace).toHaveBeenCalledWith(
+        "/workspace/setup?workspaceId=workspace-1",
+      ),
+    );
   });
 
   it("requires first and last names before registration", async () => {

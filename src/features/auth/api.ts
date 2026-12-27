@@ -24,17 +24,20 @@ export function register(
   email: string,
   password: string,
   names: { firstName: string; middleNames: string; lastName: string },
-): Promise<{ user_id: string; email: string }> {
-  return apiRequest<{ user_id: string; email: string }>("auth/register", {
-    method: "POST",
-    body: JSON.stringify({
-      email,
-      password,
-      first_name: names.firstName.trim(),
-      middle_names: names.middleNames.trim() || null,
-      last_name: names.lastName.trim(),
-    }),
-  });
+): Promise<{ user_id: string; email: string; workspace_id: string }> {
+  return apiRequest<{ user_id: string; email: string; workspace_id: string }>(
+    "auth/register",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        email,
+        password,
+        first_name: names.firstName.trim(),
+        middle_names: names.middleNames.trim() || null,
+        last_name: names.lastName.trim(),
+      }),
+    },
+  );
 }
 
 export function getCurrentUser(): Promise<AuthenticatedUser> {

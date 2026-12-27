@@ -47,6 +47,9 @@ describe("sidebar navigation", () => {
       within(nav).getByRole("link", { name: "Home", hidden: true }),
     ).toHaveAttribute("href", "/home");
     expect(
+      screen.getByRole("link", { name: "Settings", hidden: true }),
+    ).toHaveAttribute("href", "/settings/members");
+    expect(
       within(nav).getByRole("button", { name: "Tax", hidden: true }),
     ).toHaveAttribute("aria-expanded", "false");
     await actor.click(

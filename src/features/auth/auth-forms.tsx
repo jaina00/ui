@@ -217,10 +217,16 @@ export function RegistrationForm() {
   async function onSubmit(values: RegistrationValues) {
     setRequestError(null);
     try {
-      await register(values.email, values.password, values);
+      const registration = await register(
+        values.email,
+        values.password,
+        values,
+      );
       await login(values.email, values.password);
       queryClient.removeQueries({ queryKey: authenticatedUserQueryKey });
-      router.replace(returnToAfterAuth());
+      router.replace(
+        `/workspace/setup?workspaceId=${registration.workspace_id}`,
+      );
     } catch (error) {
       setRequestError(errorMessage(error));
     }

@@ -26,6 +26,7 @@
 
 - Omit routine healthy states and persistent success messages. Show warnings when the user must act, with the recovery action alongside them; do not warn about conditions that recover automatically.
 - Apply semantic colours to the actual state and use muted surfaces. Pair colour with text or an icon. Zero overdue items are neutral; amber signals meaningful warning and red signals errors or overdue action. Maintain accessible contrast.
+- Use the shared membership role tag for workspace access levels: soft indigo for full access and soft amber for restricted access. Keep the role label visible so colour is never the only cue.
 - Use the shared warning surface, border and foreground tokens for non-blocking guidance; place the guidance beside the choice or action it explains.
 - Keep saved state distinct from pending edits. In selection workflows, show the selected count, disable review when nothing has changed and persist only after confirmation.
 - Preserve an unfinished draft when a user visits a supporting management screen and returns to the workflow.

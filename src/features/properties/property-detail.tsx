@@ -30,7 +30,8 @@ function ownerName(record: PropertyRecord, id: string) {
   );
 }
 export function PropertyDetail({ id }: { id: string }) {
-  const workspaceId = useWorkspaceSelection()?.id;
+  const workspace = useWorkspaceSelection();
+  const workspaceId = workspace?.id;
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<Tab>("overview");
@@ -75,6 +76,35 @@ export function PropertyDetail({ id }: { id: string }) {
         Property not found or unavailable.
       </main>
     );
+  if (!("mortgage" in data)) {
+    const property = data.property;
+    return (
+      <main className="mx-auto w-full max-w-6xl px-5 py-9 sm:px-8">
+        <Link
+          href="/properties/portfolio"
+          className="text-app-accent text-sm hover:underline"
+        >
+          Property portfolio
+        </Link>
+        <h1 className="text-app-foreground mt-5 text-[29px] font-medium">
+          {property.name || property.addressLine1}
+        </h1>
+        <p className="text-app-secondary mt-2 text-sm">
+          {[
+            property.addressLine1,
+            property.addressLine2,
+            property.townCity,
+            property.postcode,
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </p>
+        <section className="border-app-border mt-7 rounded-xl border p-5 text-sm">
+          <p>Property type: {readable(property.propertyType)}</p>
+        </section>
+      </main>
+    );
+  }
   const beginEdit = () => {
     setForm(structuredClone(data));
     setAnswered(true);

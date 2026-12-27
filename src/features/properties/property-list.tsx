@@ -16,7 +16,9 @@ function address(property: PropertySummary) {
 }
 
 export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
-  const workspaceId = useWorkspaceSelection()?.id;
+  const workspace = useWorkspaceSelection();
+  const workspaceId = workspace?.id;
+  const canManage = workspace?.role !== "restricted_access";
   const [search, setSearch] = useState("");
   const [propertyType, setPropertyType] = useState("");
   const [descending, setDescending] = useState(false);
@@ -62,10 +64,12 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
             Your registered properties in one place.
           </p>
         </div>
-        <Link className={buttonVariants()} href="/properties/new">
-          <Plus className="size-4" />
-          Add property
-        </Link>
+        {canManage && (
+          <Link className={buttonVariants()} href="/properties/new">
+            <Plus className="size-4" />
+            Add property
+          </Link>
+        )}
       </div>
       {mode === "portfolio" && data && data.total > 0 && (
         <section
@@ -147,14 +151,18 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
             No properties yet
           </h2>
           <p className="text-app-secondary mt-1 text-sm">
-            Register your first property to get started.
+            {canManage
+              ? "Register your first property to get started."
+              : "No properties have been assigned to you."}
           </p>
-          <Link
-            className={buttonVariants({ className: "mt-5" })}
-            href="/properties/new"
-          >
-            Add property
-          </Link>
+          {canManage && (
+            <Link
+              className={buttonVariants({ className: "mt-5" })}
+              href="/properties/new"
+            >
+              Add property
+            </Link>
+          )}
         </div>
       )}
       {data &&

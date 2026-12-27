@@ -21,7 +21,10 @@ const property = (id: string, name: string, addressLine1: string) => ({
   createdAt: "2026-01-01T00:00:00Z",
 });
 
-function show(mode: "portfolio" | "all") {
+function show(
+  mode: "portfolio" | "all",
+  role: "owner" | "restricted_access" = "owner",
+) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -32,7 +35,7 @@ function show(mode: "portfolio" | "all") {
           id: "workspace-a",
           name: "Test",
           createdAt: "2026-01-01",
-          role: "owner",
+          role,
         }}
       >
         <PropertyList mode={mode} />
@@ -107,5 +110,21 @@ describe("property list", () => {
     );
     expect(screen.getByText("Last property")).toBeVisible();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows assigned-property empty state without management actions for restricted access", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ total: 0, properties: [] }), {
+          status: 200,
+        }),
+      ),
+    );
+    show("portfolio", "restricted_access");
+    expect(
+      await screen.findByText("No properties have been assigned to you."),
+    ).toBeVisible();
+    expect(screen.queryByRole("link", { name: "Add property" })).toBeNull();
   });
 });
