@@ -24,7 +24,8 @@ export async function apiRequest<T>(
     const workspaceId = window.sessionStorage.getItem(
       "realbalance-active-workspace-id",
     );
-    if (workspaceId) headers.set("X-Workspace-Id", workspaceId);
+    if (workspaceId && !headers.has("X-Workspace-Id"))
+      headers.set("X-Workspace-Id", workspaceId);
   }
   if (init.body !== undefined && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");

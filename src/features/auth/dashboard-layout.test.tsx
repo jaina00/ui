@@ -17,11 +17,13 @@ vi.mock("@/features/workspaces/api", () => ({
   listWorkspaces: vi.fn(async () => []),
 }));
 
-const { router } = vi.hoisted(() => ({ router: { replace: vi.fn() } }));
+const { router } = vi.hoisted(() => ({
+  router: { replace: vi.fn(), push: vi.fn(), pathname: "/hmrc/obligations" },
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
-  usePathname: () => "/hmrc/obligations",
+  usePathname: () => router.pathname,
 }));
 
 function renderLayout(
@@ -50,8 +52,11 @@ function jsonResponse(body: unknown, status = 200) {
 function PropertyReadProbe() {
   const workspace = useWorkspaceSelection();
   const { data } = useQuery({
-    queryKey: ["property", "switch-probe"],
-    queryFn: () => apiRequest<{ name: string }>("properties/switch-probe"),
+    queryKey: ["property", workspace?.id, "switch-probe"],
+    queryFn: () =>
+      apiRequest<{ name: string }>("properties/switch-probe", {
+        headers: { "X-Workspace-Id": workspace!.id },
+      }),
     enabled: !!workspace,
   });
   return <p>{data?.name ?? "Loading property"}</p>;
@@ -68,6 +73,8 @@ function WorkspaceWriteProbe({ write }: { write: () => Promise<void> }) {
 describe("authenticated dashboard layout", () => {
   beforeEach(() => {
     router.replace.mockClear();
+    router.push.mockClear();
+    router.pathname = "/hmrc/obligations";
     window.sessionStorage.clear();
     vi.mocked(listWorkspaces).mockResolvedValue([]);
     window.history.replaceState(null, "", "/hmrc/obligations?taxYear=2026-27");
@@ -192,12 +199,11 @@ describe("authenticated dashboard layout", () => {
       return Promise.resolve(jsonResponse({ name: "Property B" }));
     });
     vi.stubGlobal("fetch", fetchMock);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
-      <QueryClientProvider
-        client={
-          new QueryClient({ defaultOptions: { queries: { retry: false } } })
-        }
-      >
+      <QueryClientProvider client={queryClient}>
         <DashboardLayout>
           <PropertyReadProbe />
         </DashboardLayout>
@@ -211,10 +217,59 @@ describe("authenticated dashboard layout", () => {
       ),
     );
     await userEvent.setup().selectOptions(select, "workspace-b");
+    expect(router.push).toHaveBeenCalledWith("/home");
     expect(await screen.findByText("Property B")).toBeVisible();
     await act(async () => finishOldRead(jsonResponse({ name: "Property A" })));
     expect(screen.getByText("Property B")).toBeVisible();
     expect(screen.queryByText("Property A")).toBeNull();
+    expect(
+      queryClient.getQueryData(["property", "workspace-b", "switch-probe"]),
+    ).toEqual({ name: "Property B" });
+    expect(
+      queryClient.getQueryData(["property", "workspace-a", "switch-probe"]),
+    ).not.toEqual({ name: "Property B" });
+  });
+
+  it("navigates away from a property detail when switching workspaces without clearing taxpayer data", async () => {
+    router.pathname = "/properties/old-property";
+    vi.mocked(listWorkspaces).mockResolvedValue([
+      { id: "workspace-a", name: "A", role: "owner", createdAt: "2026-01-01" },
+      { id: "workspace-b", name: "B", role: "member", createdAt: "2026-01-02" },
+    ]);
+    sessionStorage.setItem("realbalance-workspace:user-1", "workspace-a");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          id: "user-1",
+          email: "person@example.com",
+          first_name: "Person",
+          middle_names: null,
+          last_name: "Example",
+        }),
+      ),
+    );
+    const { queryClient } = renderLayout();
+    queryClient.setQueryData(["hmrc", "private"], { value: "taxpayer data" });
+    queryClient.setQueryData(["properties", "workspace-a", "home-count"], {
+      total: 2,
+    });
+    queryClient.setQueryData(["properties", "workspace-b", "home-count"], {
+      total: 5,
+    });
+    const select = await screen.findByRole("combobox", { name: "Workspace" });
+    await waitFor(() => expect(select).toHaveValue("workspace-a"));
+    await userEvent.setup().selectOptions(select, "workspace-b");
+    expect(router.push).toHaveBeenCalledWith("/home");
+    expect(queryClient.getQueryData(["hmrc", "private"])).toEqual({
+      value: "taxpayer data",
+    });
+    expect(
+      queryClient.getQueryData(["properties", "workspace-a", "home-count"]),
+    ).toEqual({ total: 2 });
+    expect(
+      queryClient.getQueryData(["properties", "workspace-b", "home-count"]),
+    ).toEqual({ total: 5 });
   });
 
   it("disables workspace switching while a property write is pending", async () => {

@@ -44,7 +44,7 @@ export type ManagedOwner = {
   companyName: string | null;
   taxEntityId: string | null;
   propertyCount: number;
-  isPersonalIdentity: boolean;
+  isCurrentUser: boolean;
 };
 export type ManagedOwnerInput = {
   ownerType: "individual" | "company";
@@ -90,7 +90,18 @@ export type AddressSuggestion = {
   postcode: string;
 };
 
+function workspaceRequest<T>(
+  workspaceId: string,
+  path: string,
+  init: RequestInit = {},
+) {
+  const headers = new Headers(init.headers);
+  headers.set("X-Workspace-Id", workspaceId);
+  return apiRequest<T>(path, { ...init, headers });
+}
+
 export async function listProperties(
+  workspaceId: string,
   filters: {
     search?: string;
     propertyType?: string;
@@ -105,43 +116,71 @@ export async function listProperties(
   if (filters.descending) params.set("descending", "true");
   if (filters.page) params.set("page", String(filters.page));
   if (filters.pageSize) params.set("pageSize", String(filters.pageSize));
-  return apiRequest<PropertyPage>(`properties?${params}`);
+  return workspaceRequest<PropertyPage>(workspaceId, `properties?${params}`);
 }
-export const getProperty = (id: string) =>
-  apiRequest<PropertyRecord>(`properties/${id}`);
-export const listOwners = () => apiRequest<ManagedOwner[]>("properties/owners");
-export const getOwner = (id: string) =>
-  apiRequest<{ owner: ManagedOwner; properties: PropertySummary[] }>(
+export async function listAllProperties(
+  workspaceId: string,
+): Promise<PropertyPage> {
+  const properties: PropertySummary[] = [];
+  let page = 1;
+  let total = 0;
+  do {
+    const result = await listProperties(workspaceId, { page, pageSize: 100 });
+    properties.push(...result.properties);
+    total = result.total;
+    page += 1;
+    if (result.properties.length === 0) break;
+  } while (properties.length < total);
+  return { properties, total };
+}
+export const getProperty = (workspaceId: string, id: string) =>
+  workspaceRequest<PropertyRecord>(workspaceId, `properties/${id}`);
+export const listOwners = (workspaceId: string) =>
+  workspaceRequest<ManagedOwner[]>(workspaceId, "properties/owners");
+export const getOwner = (workspaceId: string, id: string) =>
+  workspaceRequest<{ owner: ManagedOwner; properties: PropertySummary[] }>(
+    workspaceId,
     `properties/owners/${id}`,
   );
-export const getPersonalOwner = () =>
-  apiRequest<ManagedOwner | null>("properties/owners/personal");
-export const createOwner = (body: ManagedOwnerInput) =>
-  apiRequest<ManagedOwner>("properties/owners", {
+export const createOwner = (workspaceId: string, body: ManagedOwnerInput) =>
+  workspaceRequest<ManagedOwner>(workspaceId, "properties/owners", {
     method: "POST",
     body: JSON.stringify(body),
   });
-export const updateOwner = (id: string, body: ManagedOwnerInput) =>
-  apiRequest<ManagedOwner>(`properties/owners/${id}`, {
+export const updateOwner = (
+  workspaceId: string,
+  id: string,
+  body: ManagedOwnerInput,
+) =>
+  workspaceRequest<ManagedOwner>(workspaceId, `properties/owners/${id}`, {
     method: "PUT",
     body: JSON.stringify(body),
   });
 export const registerProperty = (
+  workspaceId: string,
   body: Omit<RegisterPropertyInput, "allocation"> & {
     allocation: RegistrationAllocationInput | null;
   },
 ) =>
-  apiRequest<{ id: string }>("properties", {
+  workspaceRequest<{ id: string }>(workspaceId, "properties", {
     method: "POST",
     body: JSON.stringify(body),
   });
-export const updatePropertyDetails = (id: string, body: PropertyDetails) =>
-  apiRequest<void>(`properties/${id}`, {
+export const updatePropertyDetails = (
+  workspaceId: string,
+  id: string,
+  body: PropertyDetails,
+) =>
+  workspaceRequest<void>(workspaceId, `properties/${id}`, {
     method: "PUT",
     body: JSON.stringify(body),
   });
-export const updateMortgage = (id: string, body: MortgageInput) =>
-  apiRequest<void>(`properties/${id}/mortgage`, {
+export const updateMortgage = (
+  workspaceId: string,
+  id: string,
+  body: MortgageInput,
+) =>
+  workspaceRequest<void>(workspaceId, `properties/${id}/mortgage`, {
     method: "PUT",
     body: JSON.stringify(body),
   });

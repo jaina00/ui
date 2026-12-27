@@ -52,7 +52,7 @@ test("registers a property through the frontend against the live backend", async
   await page.getByLabel("Postcode", { exact: true }).fill("SW1A 1AA");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByText("I own it personally").click();
-  await page.getByRole("link", { name: "Set up personal identity" }).click();
+  await page.getByRole("link", { name: "Set up your owner identity" }).click();
   await page.getByLabel("First name").fill("Alex");
   await page.getByLabel("Last name").fill("Smith");
   await page.getByRole("button", { name: "Save owner" }).click();
@@ -112,7 +112,7 @@ test("registers a property through the frontend against the live backend", async
   await page.getByLabel("Share (%)").first().fill("20");
   await expect(page.getByLabel("Share (%)").last()).toHaveValue("80");
   await capture(page, "artifacts/property-joint-unequal.png");
-  await page.getByRole("button", { name: "Add another owner" }).click();
+  await page.getByRole("button", { name: "Split with another owner" }).click();
   await page
     .getByLabel("Owner 3", { exact: true })
     .selectOption({ label: "Morgan Jones" });

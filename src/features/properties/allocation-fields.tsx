@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Info, Plus, TriangleAlert, X } from "lucide-react";
+import { Info, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import {
-  getPersonalOwner,
   listOwners,
   type ManagedOwner,
   type RegistrationAllocationInput,
@@ -53,9 +53,11 @@ export function allocationUnits(value: string): number | null {
 }
 
 export function equalShares(count: number): string[] {
+  if (count < 1) return [];
   const base = Math.floor(10000 / count);
+  const remainder = 10000 - base * count;
   return Array.from({ length: count }, (_, index) => {
-    const units = base + (index === count - 1 ? 10000 - base * count : 0);
+    const units = base + (index >= count - remainder ? 1 : 0);
     return (units / 100).toFixed(2).replace(/\.?0+$/, "");
   });
 }
@@ -81,15 +83,16 @@ export function AllocationFields({
   value: RegistrationAllocationInput;
   onChange: (value: RegistrationAllocationInput) => void;
 }) {
+  const workspaceId = useWorkspaceSelection()?.id;
   const [ownerSearch, setOwnerSearch] = useState("");
   const { data: owners = [], refetch } = useQuery({
-    queryKey: ["property-owners"],
-    queryFn: listOwners,
+    queryKey: ["property-owners", workspaceId],
+    queryFn: () => listOwners(workspaceId!),
+    enabled: !!workspaceId,
+    staleTime: 30_000,
   });
-  const { data: personal, refetch: refetchPersonal } = useQuery({
-    queryKey: ["personal-owner"],
-    queryFn: getPersonalOwner,
-  });
+  const currentUserOwner = owners.find((owner) => owner.isCurrentUser);
+  const defaultPercentages = equalShares(value.shares.length);
   const choice = (next: RegistrationAllocationInput["choice"]) => {
     if (!next) return;
     setOwnerSearch("");
@@ -97,15 +100,17 @@ export function AllocationFields({
       onChange({
         ...value,
         choice: next,
-        shares: personal ? [{ ownerId: personal.id, percentage: "100" }] : [],
+        shares: currentUserOwner
+          ? [{ ownerId: currentUserOwner.id, percentage: "100" }]
+          : [],
       });
     if (next === "joint")
       onChange({
         ...value,
         choice: next,
-        shares: personal
+        shares: currentUserOwner
           ? [
-              { ownerId: personal.id, percentage: "50" },
+              { ownerId: currentUserOwner.id, percentage: "50" },
               { ownerId: "", percentage: "50" },
             ]
           : [],
@@ -121,27 +126,60 @@ export function AllocationFields({
     const shares = [...value.shares, { ownerId: "", percentage: "0" }];
     const customised = value.shares.some(
       (share, index) =>
-        share.percentage !== equalShares(value.shares.length)[index],
+        allocationUnits(share.percentage) !==
+        allocationUnits(defaultPercentages[index]),
     );
-    if (!customised) {
-      const percentages = equalShares(shares.length);
-      shares.forEach((share, index) => {
-        share.percentage = percentages[index];
-      });
-    }
-    onChange({ ...value, shares });
+    const percentages = equalShares(shares.length);
+    onChange({
+      ...value,
+      shares: customised
+        ? shares
+        : shares.map((share, index) => ({
+            ...share,
+            percentage: percentages[index],
+          })),
+    });
+  };
+  const remove = (index: number) => {
+    const shares = value.shares.filter((_, at) => at !== index);
+    const isDefaultSplit = value.shares.every(
+      (share, at) =>
+        allocationUnits(share.percentage) ===
+        allocationUnits(defaultPercentages[at]),
+    );
+    const percentages = equalShares(shares.length);
+    onChange({
+      ...value,
+      shares: isDefaultSplit
+        ? shares.map((share, at) => ({
+            ...share,
+            percentage: percentages[at],
+          }))
+        : shares,
+    });
   };
   const updateShare = (
     index: number,
     patch: Partial<RegistrationAllocationInput["shares"][number]>,
   ) => {
+    if (
+      patch.ownerId &&
+      value.shares.some(
+        (share, current) =>
+          current !== index && share.ownerId === patch.ownerId,
+      )
+    )
+      return;
     const shares = value.shares.map((share, current) =>
       current === index ? { ...share, ...patch } : share,
     );
     if (patch.percentage !== undefined && shares.length === 2) {
       const units = allocationUnits(patch.percentage);
       if (units !== null && units <= 1000000)
-        shares[1 - index].percentage = ((1000000 - units) / 10000).toString();
+        shares[1 - index] = {
+          ...shares[1 - index],
+          percentage: ((1000000 - units) / 10000).toString(),
+        };
     }
     onChange({ ...value, shares });
   };
@@ -152,8 +190,9 @@ export function AllocationFields({
   const equal =
     value.shares.length > 1 &&
     value.shares.every(
-      (share) =>
-        allocationUnits(share.percentage) === 1000000 / value.shares.length,
+      (share, index) =>
+        allocationUnits(share.percentage) ===
+        allocationUnits(defaultPercentages[index]),
     );
   const availableOwners = owners.filter((owner) =>
     ownerName(owner)
@@ -233,20 +272,19 @@ export function AllocationFields({
         </div>
       )}
       {(value.choice === "personal" || value.choice === "joint") &&
-        !personal && (
+        !currentUserOwner && (
           <div className="border-app-border bg-app-subtle rounded-lg border p-4 text-sm">
-            <p>Set up your personal owner identity to continue.</p>
+            <p>Set up your owner identity to continue.</p>
             <Link
               className="text-app-accent mt-2 inline-block underline"
               href="/properties/owners/personal/new?returnTo=/properties/new"
             >
-              Set up personal identity
+              Set up your owner identity
             </Link>
             <button
               type="button"
               className="text-app-accent ml-4 underline"
               onClick={() => {
-                void refetchPersonal();
                 void refetch();
               }}
             >
@@ -254,7 +292,7 @@ export function AllocationFields({
             </button>
           </div>
         )}
-      {value.choice === "joint" && personal && (
+      {value.choice === "joint" && currentUserOwner && (
         <div className="space-y-3">
           <div>
             <h3 className="text-app-foreground text-sm font-medium">
@@ -264,12 +302,6 @@ export function AllocationFields({
               How is rental income and expenditure shared for tax purposes?
             </p>
           </div>
-          <Input
-            aria-label="Search available owners"
-            placeholder="Search owners"
-            value={ownerSearch}
-            onChange={(event) => setOwnerSearch(event.target.value)}
-          />
           {value.shares.map((share, index) => (
             <div
               key={index}
@@ -279,7 +311,7 @@ export function AllocationFields({
                 Owner
                 {index === 0 ? (
                   <span className="border-app-border mt-1.5 block rounded-lg border px-3 py-2">
-                    {ownerName(personal)}
+                    {ownerName(currentUserOwner)}
                   </span>
                 ) : (
                   <select
@@ -294,15 +326,8 @@ export function AllocationFields({
                     {owners
                       .filter(
                         (owner) =>
-                          owner.id === share.ownerId ||
-                          availableOwners.some(
-                            (available) => available.id === owner.id,
-                          ),
-                      )
-                      .filter(
-                        (owner) =>
                           owner.ownerType === "individual" &&
-                          !owner.isPersonalIdentity,
+                          !owner.isCurrentUser,
                       )
                       .map((owner) => (
                         <option
@@ -334,15 +359,11 @@ export function AllocationFields({
                 <button
                   type="button"
                   aria-label={`Remove owner ${index + 1}`}
-                  className="mb-2"
-                  onClick={() =>
-                    onChange({
-                      ...value,
-                      shares: value.shares.filter((_, at) => at !== index),
-                    })
-                  }
+                  title={`Remove owner ${index + 1}`}
+                  className="text-app-secondary hover:text-app-foreground focus-visible:outline-app-accent mb-1 flex size-10 items-center justify-center rounded-lg focus-visible:outline-2"
+                  onClick={() => remove(index)}
                 >
-                  <X className="size-4" />
+                  <Trash2 aria-hidden="true" className="size-4" />
                 </button>
               ) : (
                 <span />
@@ -354,15 +375,15 @@ export function AllocationFields({
             className="text-app-accent inline-flex items-center gap-1 text-sm"
             onClick={add}
           >
-            <Plus className="size-4" /> Add another owner
+            <Plus className="size-4" /> Split with another owner
           </button>
           <p className="text-app-secondary text-xs">
-            Can’t find an owner?{" "}
+            Owner not listed?{" "}
             <Link
               className="text-app-accent underline"
-              href="/properties/owners?returnTo=/properties/new"
+              href="/properties/owners/new?returnTo=/properties/new"
             >
-              Add one in Owners
+              Create new owner
             </Link>
             .
           </p>
@@ -462,6 +483,11 @@ export function AllocationFields({
             }
             required
           />
+          {value.effectiveFrom && (
+            <span className="text-app-secondary mt-1.5 block text-xs font-normal">
+              {formatUkDate(value.effectiveFrom)}
+            </span>
+          )}
         </label>
       )}
     </div>

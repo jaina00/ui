@@ -10,7 +10,7 @@
 
 - Use one shared authenticated shell with a persistent desktop sidebar and a mobile slide-out panel. Keep the sidebar near 236px, independently scrollable, and reserve its bottom area for settings, support and account controls.
 - Use a white top header with a subtle border and current page context on the left. Breadcrumbs describe route context; they do not create new destinations. Show help and notification controls only when they have meaningful behaviour, or present them as unavailable.
-- Show the selected workspace in the shared header for workspace-scoped work. Require an explicit choice, including when the user belongs to one workspace, and clear workspace-scoped cached data when the choice changes. Disable switching while a workspace-scoped write is pending.
+- Show the selected workspace in the shared header for workspace-scoped work. Require an explicit choice, including when the user belongs to one workspace. Include the workspace ID in workspace-scoped query keys and requests; keep personal tax queries independent. On a workspace switch, navigate to Home and disable switching while a workspace-scoped write is pending.
 - Keep navigation configuration central. Expand one inline product submenu at a time, indent children with a subtle guide, and highlight the active destination. Product visibility must not depend on HMRC connection or enrolment state.
 - Use at least 40px touch targets and visible keyboard focus. A mobile menu must close through its close button, backdrop and Escape key.
 

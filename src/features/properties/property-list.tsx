@@ -6,7 +6,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDownAZ, ArrowUpAZ, Building2, Plus, Search } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { listProperties, type PropertySummary } from "./api";
+import { listAllProperties, type PropertySummary } from "./api";
+import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 
 function address(property: PropertySummary) {
   return [property.addressLine1, property.townCity, property.postcode]
@@ -15,21 +16,40 @@ function address(property: PropertySummary) {
 }
 
 export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
+  const workspaceId = useWorkspaceSelection()?.id;
   const [search, setSearch] = useState("");
   const [propertyType, setPropertyType] = useState("");
   const [descending, setDescending] = useState(false);
   const [page, setPage] = useState(1);
   const { data, error, isPending } = useQuery({
-    queryKey: ["properties", mode, search, propertyType, descending, page],
-    queryFn: () =>
-      listProperties({
-        search,
-        propertyType,
-        descending,
-        page,
-        pageSize: mode === "portfolio" ? 24 : 20,
-      }),
+    queryKey: ["properties", workspaceId],
+    queryFn: () => listAllProperties(workspaceId!),
+    enabled: !!workspaceId,
   });
+  const searchText = search.trim().toLocaleLowerCase("en-GB");
+  const filtered = (data?.properties ?? [])
+    .filter(
+      (property) =>
+        (!propertyType || property.propertyType === propertyType) &&
+        (!searchText ||
+          [property.name, property.addressLine1, property.postcode].some(
+            (field) => field?.toLocaleLowerCase("en-GB").includes(searchText),
+          )),
+    )
+    .sort((a, b) => {
+      const addressOrder = a.addressLine1.localeCompare(
+        b.addressLine1,
+        "en-GB",
+      );
+      return (
+        (descending ? -addressOrder : addressOrder) || a.id.localeCompare(b.id)
+      );
+    });
+  const pageSize = mode === "portfolio" ? 24 : 20;
+  const visibleProperties = filtered.slice(
+    (page - 1) * pageSize,
+    page * pageSize,
+  );
   const title = mode === "portfolio" ? "Property portfolio" : "All properties";
   return (
     <main className="mx-auto w-full max-w-6xl px-5 py-9 sm:px-8 lg:py-12">
@@ -137,16 +157,18 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
           </Link>
         </div>
       )}
-      {data?.total === 0 && (search || propertyType) && (
-        <p className="text-app-secondary mt-7 text-sm">
-          No properties match your search.
-        </p>
-      )}
       {data &&
-        data.total > 0 &&
+        filtered.length === 0 &&
+        (data.total > 0 || search || propertyType) && (
+          <p className="text-app-secondary mt-7 text-sm">
+            No properties match your search.
+          </p>
+        )}
+      {data &&
+        filtered.length > 0 &&
         (mode === "portfolio" ? (
           <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {data.properties.map((property) => (
+            {visibleProperties.map((property) => (
               <Link
                 key={property.id}
                 href={`/properties/${property.id}`}
@@ -179,7 +201,7 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
                 </tr>
               </thead>
               <tbody>
-                {data.properties.map((property) => (
+                {visibleProperties.map((property) => (
                   <tr
                     key={property.id}
                     className="border-app-border hover:bg-app-subtle relative border-t"
@@ -214,7 +236,7 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
             </table>
           </div>
         ))}
-      {data && data.total > (mode === "portfolio" ? 24 : 20) && (
+      {filtered.length > pageSize && (
         <div className="mt-5 flex items-center justify-end gap-3 text-sm">
           <Button
             variant="outline"
@@ -226,7 +248,7 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
           <span>Page {page}</span>
           <Button
             variant="outline"
-            disabled={page * (mode === "portfolio" ? 24 : 20) >= data.total}
+            disabled={page * pageSize >= filtered.length}
             onClick={() => setPage(page + 1)}
           >
             Next

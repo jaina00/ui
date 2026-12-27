@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { ApiRequestError } from "@/lib/api/client";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import {
-  getPersonalOwner,
   listOwners,
   registerProperty,
   type RegisterPropertyInput,
@@ -46,6 +45,7 @@ export function registrationErrorMessage(cause: Error | null): string | null {
 
 export function PropertyRegistration() {
   const workspace = useWorkspaceSelection();
+  const workspaceId = workspace?.id;
   const draftKey = `property-registration-draft:${workspace?.id ?? "unselected"}`;
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -59,13 +59,12 @@ export function PropertyRegistration() {
   const [mortgageAnswered, setMortgageAnswered] = useState(false);
   const [error, setError] = useState("");
   const { data: owners = [] } = useQuery({
-    queryKey: ["property-owners"],
-    queryFn: listOwners,
+    queryKey: ["property-owners", workspaceId],
+    queryFn: () => listOwners(workspaceId!),
+    enabled: !!workspaceId,
+    staleTime: 30_000,
   });
-  const { data: personal } = useQuery({
-    queryKey: ["personal-owner"],
-    queryFn: getPersonalOwner,
-  });
+  const currentUserOwner = owners.find((owner) => owner.isCurrentUser);
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(draftKey);
@@ -93,18 +92,22 @@ export function PropertyRegistration() {
   }, [draftKey, input, step, mortgageAnswered]);
   useEffect(() => {
     if (
-      !personal ||
+      !currentUserOwner ||
       !input.allocation.choice ||
       input.allocation.choice === "company"
     )
       return;
-    if (input.allocation.shares.some((share) => share.ownerId === personal.id))
+    if (
+      input.allocation.shares.some(
+        (share) => share.ownerId === currentUserOwner.id,
+      )
+    )
       return;
     queueMicrotask(() =>
       setInput((current) => {
         if (
           current.allocation.shares.some(
-            (share) => share.ownerId === personal.id,
+            (share) => share.ownerId === currentUserOwner.id,
           )
         )
           return current;
@@ -115,21 +118,24 @@ export function PropertyRegistration() {
             shares:
               current.allocation.choice === "joint"
                 ? [
-                    { ownerId: personal.id, percentage: "50" },
+                    { ownerId: currentUserOwner.id, percentage: "50" },
                     { ownerId: "", percentage: "50" },
                   ]
-                : [{ ownerId: personal.id, percentage: "100" }],
+                : [{ ownerId: currentUserOwner.id, percentage: "100" }],
           },
         };
       }),
     );
-  }, [personal, input.allocation]);
+  }, [currentUserOwner, input.allocation]);
   const create = useMutation({
-    mutationKey: ["workspace-write"],
-    mutationFn: registerProperty,
+    mutationKey: ["workspace-write", workspaceId],
+    mutationFn: (input: Parameters<typeof registerProperty>[1]) =>
+      registerProperty(workspaceId!, input),
     onSuccess: async ({ id }) => {
       sessionStorage.removeItem(draftKey);
-      await queryClient.invalidateQueries({ queryKey: ["properties"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["properties", workspaceId],
+      });
       router.push(`/properties/${id}?created=1`);
     },
   });
@@ -300,7 +306,7 @@ export function PropertyRegistration() {
                 <p key={share.ownerId} className="text-app-secondary">
                   {ownerName(
                     owners.find((owner) => owner.id === share.ownerId) ||
-                      personal || {
+                      currentUserOwner || {
                         firstName: null,
                         middleNames: null,
                         lastName: null,

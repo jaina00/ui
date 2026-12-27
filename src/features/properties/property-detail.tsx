@@ -14,6 +14,7 @@ import {
 } from "./api";
 import { DetailsFields, MortgageFields } from "./property-forms";
 import { formatPercentage, formatUkDate } from "./allocation-fields";
+import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 
 type Tab = "overview" | "ownership" | "mortgage";
 const readable = (value: string) =>
@@ -29,6 +30,7 @@ function ownerName(record: PropertyRecord, id: string) {
   );
 }
 export function PropertyDetail({ id }: { id: string }) {
+  const workspaceId = useWorkspaceSelection()?.id;
   const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const [tab, setTab] = useState<Tab>("overview");
@@ -36,20 +38,27 @@ export function PropertyDetail({ id }: { id: string }) {
   const [form, setForm] = useState<PropertyRecord | null>(null);
   const [answered, setAnswered] = useState(true);
   const { data, error, isPending } = useQuery({
-    queryKey: ["property", id],
-    queryFn: () => getProperty(id),
+    queryKey: ["property", workspaceId, id],
+    queryFn: () => getProperty(workspaceId!, id),
+    enabled: !!workspaceId,
   });
   const save = useMutation({
-    mutationKey: ["workspace-write"],
+    mutationKey: ["workspace-write", workspaceId],
     mutationFn: async () => {
       if (!form) return;
-      if (tab === "overview") await updatePropertyDetails(id, form.property);
-      if (tab === "mortgage") await updateMortgage(id, form.mortgage);
+      if (tab === "overview")
+        await updatePropertyDetails(workspaceId!, id, form.property);
+      if (tab === "mortgage")
+        await updateMortgage(workspaceId!, id, form.mortgage);
     },
     onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["property", id] }),
-        queryClient.invalidateQueries({ queryKey: ["properties"] }),
+        queryClient.invalidateQueries({
+          queryKey: ["property", workspaceId, id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["properties", workspaceId],
+        }),
       ]);
       setEditing(false);
     },

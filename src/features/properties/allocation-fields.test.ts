@@ -11,6 +11,17 @@ describe("property allocation inputs", () => {
     expect(equalShares(2)).toEqual(["50", "50"]);
     expect(equalShares(3)).toEqual(["33.33", "33.33", "33.34"]);
     expect(equalShares(4)).toEqual(["25", "25", "25", "25"]);
+    expect(equalShares(6)).toEqual([
+      "16.66",
+      "16.66",
+      "16.67",
+      "16.67",
+      "16.67",
+      "16.67",
+    ]);
+    expect(
+      equalShares(7).reduce((sum, value) => sum + allocationUnits(value)!, 0),
+    ).toBe(1000000);
   });
 
   it("uses decimal units without floating point totals", () => {

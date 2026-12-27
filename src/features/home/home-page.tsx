@@ -41,7 +41,7 @@ export function HomePage() {
   const workspaceId = useWorkspaceSelection()?.id;
   const { data: properties } = useQuery({
     queryKey: ["properties", workspaceId, "home-count"],
-    queryFn: () => listProperties({ pageSize: 1 }),
+    queryFn: () => listProperties(workspaceId!, { pageSize: 1 }),
     enabled: !!workspaceId,
   });
   const name = user?.first_name || "there";

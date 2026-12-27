@@ -119,7 +119,7 @@ export const pageNames: Record<string, readonly string[]> = {
   "/properties/owners/personal/new": [
     "Properties",
     "Owners",
-    "Personal identity",
+    "Your owner identity",
   ],
 };
 

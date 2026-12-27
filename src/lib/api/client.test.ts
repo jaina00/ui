@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiRequest, ApiRequestError } from "./client";
+import { listProperties } from "@/features/properties/api";
 
 describe("apiRequest", () => {
   afterEach(() => {
@@ -36,6 +37,25 @@ describe("apiRequest", () => {
         "X-Workspace-Id",
       ),
     ).toBe(false);
+  });
+
+  it("uses the workspace captured by a property query even after the selection changes", async () => {
+    window.sessionStorage.setItem(
+      "realbalance-active-workspace-id",
+      "workspace-b",
+    );
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ properties: [], total: 0 }), {
+        status: 200,
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await listProperties("workspace-a");
+    expect(
+      ((fetchMock.mock.calls[0][1] as RequestInit).headers as Headers).get(
+        "X-Workspace-Id",
+      ),
+    ).toBe("workspace-a");
   });
 
   it("sends requests through the same-origin API path", async () => {

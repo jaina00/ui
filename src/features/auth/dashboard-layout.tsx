@@ -98,23 +98,15 @@ export function DashboardLayout({
   const selectWorkspace = (id: string) => {
     if (
       pendingWorkspaceWrites > 0 ||
+      id === workspaceId ||
       !user ||
       !workspaces?.some((workspace) => workspace.id === id)
     )
       return;
     window.sessionStorage.setItem(`realbalance-workspace:${user.id}`, id);
     window.sessionStorage.setItem(ACTIVE_WORKSPACE_KEY, id);
-    queryClient.removeQueries({
-      predicate: ({ queryKey }) =>
-        [
-          "properties",
-          "property",
-          "property-owners",
-          "property-owner",
-          "personal-owner",
-        ].includes(String(queryKey[0])),
-    });
     setWorkspaceId(id);
+    if (workspaceId) router.push("/home");
   };
   const selectedWorkspace =
     workspaces?.find((workspace) => workspace.id === workspaceId) ?? null;

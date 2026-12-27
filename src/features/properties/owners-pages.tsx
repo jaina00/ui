@@ -15,6 +15,7 @@ import {
   type ManagedOwnerInput,
 } from "./api";
 import { ownerName } from "./allocation-fields";
+import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 
 const empty: ManagedOwnerInput = {
   ownerType: "individual",
@@ -27,13 +28,19 @@ const safeReturn = (path: string | null) =>
   path === "/properties/new" ? path : null;
 
 export function OwnersPage() {
+  const workspaceId = useWorkspaceSelection()?.id;
   const params = useSearchParams();
   const returnTo = safeReturn(params.get("returnTo"));
   const {
     data: owners = [],
     isPending,
     error,
-  } = useQuery({ queryKey: ["property-owners"], queryFn: listOwners });
+  } = useQuery({
+    queryKey: ["property-owners", workspaceId],
+    queryFn: () => listOwners(workspaceId!),
+    enabled: !!workspaceId,
+    staleTime: 30_000,
+  });
   const [search, setSearch] = useState("");
   const [descending, setDescending] = useState(false);
   const filtered = owners
@@ -147,20 +154,21 @@ export function OwnersPage() {
 }
 
 export function OwnerFormPage({
-  personal = false,
+  currentUser = false,
   editId,
 }: {
-  personal?: boolean;
+  currentUser?: boolean;
   editId?: string;
 }) {
+  const workspaceId = useWorkspaceSelection()?.id;
   const router = useRouter();
   const params = useSearchParams();
   const queryClient = useQueryClient();
   const returnTo = safeReturn(params.get("returnTo"));
   const { data } = useQuery({
-    queryKey: ["property-owner", editId],
-    queryFn: () => getOwner(editId!),
-    enabled: !!editId,
+    queryKey: ["property-owner", workspaceId, editId],
+    queryFn: () => getOwner(workspaceId!, editId!),
+    enabled: !!workspaceId && !!editId,
   });
   const [draft, setDraft] = useState<ManagedOwnerInput | null>(null);
   const [error, setError] = useState("");
@@ -178,18 +186,22 @@ export function OwnerFormPage({
   const change = (patch: Partial<ManagedOwnerInput>) =>
     setDraft({ ...value, ...patch });
   const save = useMutation({
-    mutationKey: ["workspace-write"],
+    mutationKey: ["workspace-write", workspaceId],
     mutationFn: () =>
       editId
-        ? updateOwner(editId, value)
-        : createOwner({
+        ? updateOwner(workspaceId!, editId, value)
+        : createOwner(workspaceId!, {
             ...value,
-            ownerType: personal ? "individual" : value.ownerType,
-            associateWithUser: personal,
+            ownerType: currentUser ? "individual" : value.ownerType,
+            associateWithUser: currentUser,
           }),
     onSuccess: async (owner) => {
-      await queryClient.invalidateQueries({ queryKey: ["property-owners"] });
-      await queryClient.invalidateQueries({ queryKey: ["personal-owner"] });
+      await queryClient.invalidateQueries({
+        queryKey: ["property-owners", workspaceId],
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ["property-owner", workspaceId, owner.id],
+      });
       router.push(returnTo || `/properties/owners/${owner.id}`);
     },
     onError: () =>
@@ -219,19 +231,19 @@ export function OwnerFormPage({
         {returnTo ? "Return to property registration" : "Owners"}
       </Link>
       <h1 className="text-app-foreground mt-5 text-[29px] font-medium">
-        {personal
-          ? "Set up personal identity"
+        {currentUser
+          ? "Set up your owner identity"
           : editId
             ? "Edit owner"
             : "Add owner"}
       </h1>
       <p className="text-app-secondary mt-1 text-sm">
-        {personal
+        {currentUser
           ? "Enter your name to associate yourself with this property."
           : "Add an individual or limited company."}
       </p>
       <div className="border-app-border mt-7 space-y-5 rounded-xl border p-5 sm:p-7">
-        {!personal && !editId && (
+        {!currentUser && !editId && (
           <label className="block text-sm font-medium">
             Owner type
             <select
@@ -314,9 +326,11 @@ export function OwnerFormPage({
 }
 
 export function OwnerDetailPage({ id }: { id: string }) {
+  const workspaceId = useWorkspaceSelection()?.id;
   const { data, isPending, error } = useQuery({
-    queryKey: ["property-owner", id],
-    queryFn: () => getOwner(id),
+    queryKey: ["property-owner", workspaceId, id],
+    queryFn: () => getOwner(workspaceId!, id),
+    enabled: !!workspaceId,
   });
   if (isPending)
     return (
