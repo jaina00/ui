@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
+import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
+import { ApiRequestError } from "@/lib/api/client";
 import {
   createOwner,
   getOwner,
@@ -16,8 +18,10 @@ import {
   type ManagedOwnerInput,
 } from "./api";
 import { ownerName } from "./allocation-fields";
+import { OwnerMtdFields } from "./owner-mtd-fields";
 import {
   validateOwnerInput,
+  validateTaxInvitationEmail,
   type OwnerErrors,
   type OwnerField,
 } from "./owner-validation";
@@ -29,6 +33,8 @@ const empty: ManagedOwnerInput = {
   middleNames: null,
   lastName: "",
   companyName: null,
+  mtdReportingEnabled: true,
+  taxInvitationEmail: "",
 };
 const safeReturn = (path: string | null) =>
   path === "/properties/new" ? path : null;
@@ -196,6 +202,7 @@ export function OwnerFormPage({
   const firstNameRef = useRef<HTMLInputElement>(null);
   const lastNameRef = useRef<HTMLInputElement>(null);
   const companyNameRef = useRef<HTMLInputElement>(null);
+  const taxEmailRef = useRef<HTMLInputElement>(null);
   const value =
     draft ||
     (data
@@ -205,14 +212,20 @@ export function OwnerFormPage({
           middleNames: data.owner.middleNames,
           lastName: data.owner.lastName,
           companyName: data.owner.companyName,
+          mtdReportingEnabled: data.owner.mtdReportingEnabled,
+          taxInvitationEmail: data.owner.taxInvitationEmail,
         }
       : empty);
-  const validation = validateOwnerInput(value);
+  const accountLinked = currentUser || data?.owner.accountLinked || false;
+  const validation = validateOwnerInput(value, accountLinked);
   const fieldErrors: OwnerErrors = {
     ownerType: touched.ownerType ? validation.ownerType : undefined,
     firstName: touched.firstName ? validation.firstName : undefined,
     lastName: touched.lastName ? validation.lastName : undefined,
     companyName: touched.companyName ? validation.companyName : undefined,
+    taxInvitationEmail: touched.taxInvitationEmail
+      ? validation.taxInvitationEmail
+      : undefined,
   };
   const valid = Object.keys(validation).length === 0;
   const change = (patch: Partial<ManagedOwnerInput>) =>
@@ -242,17 +255,19 @@ export function OwnerFormPage({
       ),
   });
   const submit = () => {
-    const errors = validateOwnerInput(value);
+    const errors = validateOwnerInput(value, accountLinked);
     setTouched({
       ownerType: true,
       firstName: true,
       lastName: true,
       companyName: true,
+      taxInvitationEmail: true,
     });
     if (Object.keys(errors).length) {
       if (errors.ownerType) ownerTypeRef.current?.focus();
       else if (errors.firstName) firstNameRef.current?.focus();
       else if (errors.lastName) lastNameRef.current?.focus();
+      else if (errors.taxInvitationEmail) taxEmailRef.current?.focus();
       else companyNameRef.current?.focus();
       return;
     }
@@ -303,6 +318,8 @@ export function OwnerFormPage({
                     middleNames: null,
                     lastName: null,
                     companyName: null,
+                    mtdReportingEnabled: event.target.value === "individual",
+                    taxInvitationEmail: "",
                   });
                   setTouched({});
                 }}
@@ -395,6 +412,15 @@ export function OwnerFormPage({
             </FormFieldError>
           </div>
         )}
+        <OwnerMtdFields
+          value={value}
+          accountLinked={accountLinked}
+          emailError={fieldErrors.taxInvitationEmail}
+          emailInputRef={taxEmailRef}
+          idPrefix="owner-page"
+          onChange={change}
+          onEmailBlur={() => touch("taxInvitationEmail")}
+        />
       </div>
       {error && (
         <p role="alert" className="text-destructive mt-3 text-sm">
@@ -426,11 +452,60 @@ export function OwnerFormPage({
 
 export function OwnerDetailPage({ id }: { id: string }) {
   const workspaceId = useWorkspaceSelection()?.id;
+  const queryClient = useQueryClient();
   const { data, isPending, error } = useQuery({
     queryKey: ["property-owner", workspaceId, id],
     queryFn: () => getOwner(workspaceId!, id),
     enabled: !!workspaceId,
   });
+  const [showInvitationDialog, setShowInvitationDialog] = useState(false);
+  const [invitationEmail, setInvitationEmail] = useState("");
+  const [emailTouched, setEmailTouched] = useState(false);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const invitationEmailError = validateTaxInvitationEmail(invitationEmail);
+  const enableMtd = useMutation({
+    mutationKey: ["workspace-write", workspaceId],
+    mutationFn: (email: string | null) => {
+      if (!data || !workspaceId) throw new Error("Owner unavailable");
+      const owner = data.owner;
+      return updateOwner(workspaceId, id, {
+        ownerType: owner.ownerType,
+        firstName: owner.firstName,
+        middleNames: owner.middleNames,
+        lastName: owner.lastName,
+        companyName: owner.companyName,
+        mtdReportingEnabled: true,
+        taxInvitationEmail: email,
+      });
+    },
+    onSuccess: (owner) => {
+      queryClient.setQueryData<Awaited<ReturnType<typeof getOwner>>>(
+        ["property-owner", workspaceId, id],
+        (current) => (current ? { ...current, owner } : current),
+      );
+      void queryClient.invalidateQueries({
+        queryKey: ["property-owners", workspaceId],
+      });
+      setShowInvitationDialog(false);
+    },
+  });
+  const closeInvitationDialog = () => {
+    if (enableMtd.isPending) return;
+    setShowInvitationDialog(false);
+    setInvitationEmail("");
+    setEmailTouched(false);
+    enableMtd.reset();
+  };
+  const submitInvitation = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setEmailTouched(true);
+    if (invitationEmailError) {
+      emailRef.current?.focus();
+      return;
+    }
+    if (enableMtd.isPending) return;
+    enableMtd.mutate(invitationEmail.trim());
+  };
   if (isPending)
     return (
       <main className="p-8" role="status">
@@ -467,6 +542,60 @@ export function OwnerDetailPage({ id }: { id: string }) {
           Edit
         </Link>
       </div>
+      {data.owner.ownerType === "individual" && (
+        <section className="border-app-border mt-8 rounded-xl border p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-medium">MTD reporting</h2>
+            {!data.owner.mtdReportingEnabled && (
+              <Button
+                type="button"
+                variant="outline"
+                className="h-10 px-4"
+                disabled={enableMtd.isPending}
+                onClick={() => {
+                  enableMtd.reset();
+                  if (data.owner.accountLinked) {
+                    enableMtd.mutate(null);
+                  } else {
+                    setShowInvitationDialog(true);
+                  }
+                }}
+              >
+                {data.owner.accountLinked
+                  ? enableMtd.isPending
+                    ? "Enabling…"
+                    : "Enable MTD reporting"
+                  : "Invite for MTD reporting"}
+              </Button>
+            )}
+          </div>
+          <p className="text-app-secondary mt-2 text-sm">
+            Preference:{" "}
+            {data.owner.mtdReportingEnabled
+              ? "Use RealBalance"
+              : "Not using RealBalance for MTD"}
+          </p>
+          {data.owner.accountLinked ? (
+            <p className="text-app-secondary mt-1 text-sm">Account linked</p>
+          ) : data.owner.taxInvitationEmail ? (
+            <p className="text-app-secondary mt-1 text-sm">
+              Invitation pending for {data.owner.taxInvitationEmail}. Invitation
+              email has not yet been sent.
+            </p>
+          ) : data.owner.mtdReportingEnabled ? (
+            <p className="text-app-secondary mt-1 text-sm">
+              No active invitation.
+            </p>
+          ) : null}
+          {enableMtd.isError && !showInvitationDialog && (
+            <p role="alert" className="text-destructive mt-2 text-sm">
+              {enableMtd.error instanceof ApiRequestError
+                ? enableMtd.error.message
+                : "We couldn't enable MTD reporting. Please try again."}
+            </p>
+          )}
+        </section>
+      )}
       <section className="border-app-border mt-8 rounded-xl border p-5">
         <h2 className="font-medium">Associated properties</h2>
         {data.properties.length ? (
@@ -488,6 +617,86 @@ export function OwnerDetailPage({ id }: { id: string }) {
           </p>
         )}
       </section>
+      {showInvitationDialog && data.owner.ownerType === "individual" && (
+        <Dialog.Root
+          open
+          onOpenChange={(open) => {
+            if (!open) closeInvitationDialog();
+          }}
+        >
+          <Dialog.Portal className="authenticated-app">
+            <Dialog.Backdrop className="bg-app-foreground/35 fixed inset-0 z-50" />
+            <Dialog.Popup className="border-app-border bg-card fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-xl border p-5 shadow-sm sm:p-6">
+              <Dialog.Title className="text-app-foreground text-lg font-medium">
+                Invite for MTD reporting
+              </Dialog.Title>
+              <Dialog.Description className="text-app-secondary mt-1 text-sm">
+                Save an invitation for this owner. No invitation email will be
+                sent yet.
+              </Dialog.Description>
+              <form
+                noValidate
+                onSubmit={submitInvitation}
+                className="mt-5 space-y-4"
+              >
+                <div>
+                  <label className="block" htmlFor="owner-mtd-invitation-email">
+                    <FormFieldLabel required>Email address</FormFieldLabel>
+                  </label>
+                  <Input
+                    id="owner-mtd-invitation-email"
+                    ref={emailRef}
+                    autoFocus
+                    type="email"
+                    autoComplete="email"
+                    required
+                    aria-required="true"
+                    aria-invalid={emailTouched && !!invitationEmailError}
+                    aria-describedby={
+                      emailTouched && invitationEmailError
+                        ? "owner-mtd-invitation-email-error"
+                        : undefined
+                    }
+                    className="mt-1.5"
+                    placeholder="Enter owner's email address"
+                    value={invitationEmail}
+                    onBlur={() => setEmailTouched(true)}
+                    onChange={(event) => setInvitationEmail(event.target.value)}
+                  />
+                  <FormFieldError id="owner-mtd-invitation-email-error">
+                    {emailTouched ? invitationEmailError : undefined}
+                  </FormFieldError>
+                </div>
+                {enableMtd.isError && (
+                  <p role="alert" className="text-destructive text-sm">
+                    {enableMtd.error instanceof ApiRequestError
+                      ? enableMtd.error.message
+                      : "We couldn't save this invitation. Please try again."}
+                  </p>
+                )}
+                <div className="flex justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 px-4"
+                    disabled={enableMtd.isPending}
+                    onClick={closeInvitationDialog}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    className="h-10 px-4"
+                    disabled={!!invitationEmailError || enableMtd.isPending}
+                  >
+                    {enableMtd.isPending ? "Saving…" : "Save invitation"}
+                  </Button>
+                </div>
+              </form>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
     </main>
   );
 }

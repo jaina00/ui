@@ -18,6 +18,7 @@ import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import { OwnersPage } from "./owners-pages";
+import { OwnerMtdFields } from "./owner-mtd-fields";
 import {
   validateOwnerInput,
   type OwnerErrors,
@@ -482,6 +483,8 @@ function CreateOwnerDialog({
     middleNames: "",
     lastName: "",
     companyName: "",
+    mtdReportingEnabled: true,
+    taxInvitationEmail: "",
   });
   const [error, setError] = useState("");
   const [touched, setTouched] = useState<Partial<Record<OwnerField, boolean>>>(
@@ -493,6 +496,9 @@ function CreateOwnerDialog({
     firstName: touched.firstName ? validation.firstName : undefined,
     lastName: touched.lastName ? validation.lastName : undefined,
     companyName: touched.companyName ? validation.companyName : undefined,
+    taxInvitationEmail: touched.taxInvitationEmail
+      ? validation.taxInvitationEmail
+      : undefined,
   };
   const valid = Object.keys(validation).length === 0;
   const touch = (field: OwnerField) =>
@@ -501,6 +507,7 @@ function CreateOwnerDialog({
   const firstNameRef = useRef<HTMLInputElement>(null);
   const lastNameRef = useRef<HTMLInputElement>(null);
   const companyNameRef = useRef<HTMLInputElement>(null);
+  const taxEmailRef = useRef<HTMLInputElement>(null);
   const change = (field: OwnerField, value: string) => {
     setDraft((current) => ({ ...current, [field]: value }));
   };
@@ -523,11 +530,13 @@ function CreateOwnerDialog({
       firstName: true,
       lastName: true,
       companyName: true,
+      taxInvitationEmail: true,
     });
     if (Object.keys(errors).length) {
       if (errors.ownerType) ownerTypeRef.current?.focus();
       else if (errors.firstName) firstNameRef.current?.focus();
       else if (errors.lastName) lastNameRef.current?.focus();
+      else if (errors.taxInvitationEmail) taxEmailRef.current?.focus();
       else companyNameRef.current?.focus();
       return;
     }
@@ -572,6 +581,8 @@ function CreateOwnerDialog({
                     middleNames: "",
                     lastName: "",
                     companyName: "",
+                    mtdReportingEnabled: event.target.value === "individual",
+                    taxInvitationEmail: "",
                   });
                   setTouched({});
                 }}
@@ -669,6 +680,17 @@ function CreateOwnerDialog({
               </FormFieldError>
             </div>
           )}
+          <OwnerMtdFields
+            value={draft}
+            accountLinked={false}
+            emailError={fieldErrors.taxInvitationEmail}
+            emailInputRef={taxEmailRef}
+            idPrefix="modal-owner"
+            onChange={(patch) =>
+              setDraft((current) => ({ ...current, ...patch }))
+            }
+            onEmailBlur={() => touch("taxInvitationEmail")}
+          />
           {error && (
             <p role="alert" className="text-destructive text-sm">
               {error}

@@ -1,5 +1,90 @@
 import { expect, test } from "@playwright/test";
 
+test("owner details saves an unsent MTD invitation after validating the email", async ({
+  page,
+}) => {
+  const workspaceId = "11111111-1111-4111-8111-111111111111";
+  const owner = {
+    id: "owner-1",
+    ownerType: "individual",
+    firstName: "Jamie",
+    middleNames: null,
+    lastName: "Smith",
+    companyName: null,
+    mtdReportingEnabled: false,
+    accountLinked: false,
+    taxInvitationEmail: null,
+  };
+  let submittedEmail: string | null = null;
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: "user-1",
+        email: "alex@example.test",
+        first_name: "Alex",
+        middle_names: null,
+        last_name: "Smith",
+      }),
+    }),
+  );
+  await page.route("**/api/workspaces", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        {
+          id: workspaceId,
+          name: "Family",
+          role: "owner",
+          createdAt: "2026-01-01",
+        },
+      ]),
+    }),
+  );
+  await page.route("**/api/properties/owners/owner-1", (route) => {
+    if (route.request().method() === "PUT") {
+      submittedEmail = route.request().postDataJSON().taxInvitationEmail;
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          ...owner,
+          mtdReportingEnabled: true,
+          taxInvitationEmail: submittedEmail,
+        }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ owner, properties: [] }),
+    });
+  });
+
+  await page.goto("/properties/owners/owner-1");
+  await page
+    .getByRole("combobox", { name: "Workspace" })
+    .selectOption(workspaceId);
+  await page.getByRole("button", { name: "Invite for MTD reporting" }).click();
+  const dialog = page.getByRole("dialog", { name: "Invite for MTD reporting" });
+  const email = dialog.getByRole("textbox", { name: "Email address" });
+  const save = dialog.getByRole("button", { name: "Save invitation" });
+  await expect(email).toHaveAttribute("required", "");
+  await expect(save).toBeDisabled();
+  await email.fill("invalid");
+  await email.blur();
+  await expect(dialog.getByText("Enter a valid email address.")).toBeVisible();
+  await email.fill("jamie@example.test");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(
+    page.getByText(/Invitation pending for jamie@example.test/),
+  ).toContainText("Invitation email has not yet been sent.");
+  expect(submittedEmail).toBe("jamie@example.test");
+});
+
 test("new owner modal shows inline errors after blur and disables invalid submission", async ({
   page,
 }) => {
@@ -63,9 +148,36 @@ test("new owner modal shows inline errors after blur and disables invalid submis
   await expect(firstName).toHaveAttribute("aria-invalid", "true");
   await expect(lastName).toHaveAttribute("aria-invalid", "true");
   await expect(dialog.getByText("Middle name(s) (optional)")).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Yes" })).toBeChecked();
+  await firstName.fill("Jamie");
+  await lastName.fill("Owner");
+  const email = dialog.getByRole("textbox", { name: "Email address" });
+  await expect(email).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Create owner" }),
+  ).toBeDisabled();
+  await email.fill("invalid");
+  await email.blur();
+  await expect(dialog.getByText("Enter a valid email address.")).toBeVisible();
+  await email.fill("jamie@example.test");
+  await expect(
+    dialog.getByRole("button", { name: "Create owner" }),
+  ).toBeEnabled();
+  await dialog.getByRole("radio", { name: "No" }).check();
+  await expect(
+    dialog.getByRole("textbox", { name: "Email address" }),
+  ).toHaveCount(0);
+  await expect(
+    dialog.getByRole("button", { name: "Create owner" }),
+  ).toBeEnabled();
   await dialog
     .getByRole("combobox", { name: "Owner type" })
     .selectOption("company");
+  await expect(
+    dialog.getByText(
+      /Limited companies are not subject to Making Tax Digital for Income Tax/,
+    ),
+  ).toBeVisible();
   const companyName = dialog.getByRole("textbox", { name: "Company name" });
   await expect(
     dialog.getByRole("button", { name: "Create owner" }),

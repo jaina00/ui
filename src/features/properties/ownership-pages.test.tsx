@@ -420,6 +420,10 @@ describe("ownership management", () => {
       screen.getByRole("textbox", { name: "Last name" }),
       "Owner",
     );
+    await actor.type(
+      screen.getByRole("textbox", { name: "Email address" }),
+      "new.owner@example.test",
+    );
     await actor.click(screen.getByRole("button", { name: "Create owner" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("textbox", { name: "Structure name" })).toHaveValue(
@@ -431,6 +435,16 @@ describe("ownership management", () => {
     expect(
       requests.filter((request) => request.init.method === "POST"),
     ).toHaveLength(1);
+    expect(
+      JSON.parse(
+        String(
+          requests.find((request) => request.init.method === "POST")?.init.body,
+        ),
+      ),
+    ).toMatchObject({
+      mtdReportingEnabled: true,
+      taxInvitationEmail: "new.owner@example.test",
+    });
   });
 
   it("keeps Create new owner available after an empty search and selects it in that row", async () => {
@@ -498,6 +512,7 @@ describe("ownership management", () => {
       screen.getByRole("textbox", { name: "Last name" }),
       "Owner",
     );
+    await actor.click(screen.getByRole("radio", { name: "No" }));
     await actor.click(screen.getByRole("button", { name: "Create owner" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Owner 2" })).toHaveTextContent(
@@ -567,6 +582,7 @@ describe("ownership management", () => {
       screen.getByRole("textbox", { name: "Last name" }),
       "Owner",
     );
+    await actor.click(screen.getByRole("radio", { name: "No" }));
     await actor.click(screen.getByRole("button", { name: "Create owner" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Owner 2" })).toHaveTextContent(
@@ -651,6 +667,12 @@ describe("ownership management", () => {
       within(dialog).getByRole("combobox", { name: "Owner type" }),
       "company",
     );
+    expect(within(dialog).queryByRole("radio", { name: "Yes" })).toBeNull();
+    expect(
+      within(dialog).getByText(
+        /Limited companies are not subject to Making Tax Digital for Income Tax/,
+      ),
+    ).toBeVisible();
     const companyName = within(dialog).getByRole("textbox", {
       name: "Company name",
     });

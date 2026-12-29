@@ -45,6 +45,9 @@ export type ManagedOwner = {
   taxEntityId: string | null;
   propertyCount: number;
   isCurrentUser: boolean;
+  mtdReportingEnabled: boolean;
+  accountLinked: boolean;
+  taxInvitationEmail: string | null;
 };
 export type ManagedOwnerInput = {
   ownerType: "individual" | "company";
@@ -53,6 +56,8 @@ export type ManagedOwnerInput = {
   lastName: string | null;
   companyName: string | null;
   associateWithUser?: boolean;
+  mtdReportingEnabled?: boolean;
+  taxInvitationEmail?: string | null;
 };
 export type OwnershipStructureShare = {
   propertyOwnerId: string;
