@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api/client";
 import { createWorkspaceInvitation, type WorkspaceInvitation } from "./api";
 
 type InvitationRole = WorkspaceInvitation["role"];
+const validEmail = (value: string) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
 
 export function InvitationModal({
   workspaceId,
@@ -26,6 +29,32 @@ export function InvitationModal({
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<InvitationRole>(initialRole);
+  const [touched, setTouched] = useState({
+    firstName: false,
+    lastName: false,
+    email: false,
+  });
+  const touch = (field: keyof typeof touched) =>
+    setTouched((current) => ({ ...current, [field]: true }));
+  const firstNameRef = useRef<HTMLInputElement>(null);
+  const lastNameRef = useRef<HTMLInputElement>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const errors = {
+    firstName:
+      touched.firstName && !firstName.trim()
+        ? "Enter a first name."
+        : undefined,
+    lastName:
+      touched.lastName && !lastName.trim() ? "Enter a last name." : undefined,
+    email: touched.email
+      ? !email.trim()
+        ? "Enter an email address."
+        : !validEmail(email)
+          ? "Enter a valid email address."
+          : undefined
+      : undefined,
+  };
+  const valid = !!firstName.trim() && !!lastName.trim() && validEmail(email);
   const mutation = useMutation({
     mutationKey: ["workspace-write", workspaceId],
     mutationFn: () =>
@@ -46,6 +75,19 @@ export function InvitationModal({
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (mutation.isPending) return;
+    setTouched({ firstName: true, lastName: true, email: true });
+    if (!firstName.trim()) {
+      firstNameRef.current?.focus();
+      return;
+    }
+    if (!lastName.trim()) {
+      lastNameRef.current?.focus();
+      return;
+    }
+    if (!validEmail(email)) {
+      emailRef.current?.focus();
+      return;
+    }
     void mutation.mutateAsync().catch(() => undefined);
   }
 
@@ -66,42 +108,76 @@ export function InvitationModal({
             Save their details and access level. No invitation email will be
             sent yet.
           </Dialog.Description>
-          <form onSubmit={save} className="mt-5 space-y-4">
-            <label className="block text-sm">
-              <span className="mb-1.5 block font-medium">First name</span>
-              <Input
-                autoFocus
-                autoComplete="given-name"
-                required
-                maxLength={120}
-                value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1.5 block font-medium">Last name</span>
-              <Input
-                autoComplete="family-name"
-                required
-                maxLength={120}
-                value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1.5 block font-medium">Email address</span>
-              <Input
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="mb-1.5 block font-medium">Access level</span>
+          <form noValidate onSubmit={save} className="mt-5 space-y-4">
+            <div>
+              <label className="block">
+                <FormFieldLabel required>First name</FormFieldLabel>
+                <Input
+                  ref={firstNameRef}
+                  autoFocus
+                  autoComplete="given-name"
+                  required
+                  maxLength={120}
+                  value={firstName}
+                  onBlur={() => touch("firstName")}
+                  onChange={(event) => setFirstName(event.target.value)}
+                  aria-invalid={!!errors.firstName}
+                  aria-describedby={
+                    errors.firstName ? "invitation-first-name-error" : undefined
+                  }
+                />
+              </label>
+              <FormFieldError id="invitation-first-name-error">
+                {errors.firstName}
+              </FormFieldError>
+            </div>
+            <div>
+              <label className="block">
+                <FormFieldLabel required>Last name</FormFieldLabel>
+                <Input
+                  ref={lastNameRef}
+                  autoComplete="family-name"
+                  required
+                  maxLength={120}
+                  value={lastName}
+                  onBlur={() => touch("lastName")}
+                  onChange={(event) => setLastName(event.target.value)}
+                  aria-invalid={!!errors.lastName}
+                  aria-describedby={
+                    errors.lastName ? "invitation-last-name-error" : undefined
+                  }
+                />
+              </label>
+              <FormFieldError id="invitation-last-name-error">
+                {errors.lastName}
+              </FormFieldError>
+            </div>
+            <div>
+              <label className="block">
+                <FormFieldLabel required>Email address</FormFieldLabel>
+                <Input
+                  ref={emailRef}
+                  type="email"
+                  autoComplete="email"
+                  required
+                  value={email}
+                  onBlur={() => touch("email")}
+                  onChange={(event) => setEmail(event.target.value)}
+                  aria-invalid={!!errors.email}
+                  aria-describedby={
+                    errors.email ? "invitation-email-error" : undefined
+                  }
+                />
+              </label>
+              <FormFieldError id="invitation-email-error">
+                {errors.email}
+              </FormFieldError>
+            </div>
+            <label className="block">
+              <FormFieldLabel required>Access level</FormFieldLabel>
               <select
                 className="border-app-border bg-background text-app-foreground min-h-10 w-full rounded-lg border px-3 text-sm"
+                required
                 value={role}
                 onChange={(event) =>
                   setRole(event.target.value as InvitationRole)
@@ -121,14 +197,20 @@ export function InvitationModal({
               </p>
             )}
             <div className="flex justify-end gap-2 pt-2">
-              <Dialog.Close
+              <Button
                 type="button"
+                variant="outline"
                 disabled={mutation.isPending}
-                className="border-app-border text-app-foreground hover:bg-app-subtle min-h-9 rounded-lg border px-3 text-sm font-medium"
+                className="h-10 px-4"
+                onClick={onClose}
               >
                 Cancel
-              </Dialog.Close>
-              <Button type="submit" disabled={mutation.isPending}>
+              </Button>
+              <Button
+                type="submit"
+                className="h-10 px-4"
+                disabled={!valid || mutation.isPending}
+              >
                 {mutation.isPending ? "Adding…" : "Add member"}
               </Button>
             </div>

@@ -59,7 +59,7 @@ test("company ownership shows non-blocking tax guidance", async ({ page }) => {
     .selectOption("11111111-1111-4111-8111-111111111111");
   await page.getByLabel("Jurisdiction").selectOption("england_wales");
   await page.getByLabel("Address line 1").fill("1 High Street");
-  await page.getByLabel("Postcode", { exact: true }).fill("SW1A 1AA");
+  await page.getByLabel(/^Postcode/).fill("SW1A 1AA");
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByText("Limited company tax reporting")).toHaveCount(0);
   await page.getByText("It is owned by a limited company").click();
@@ -104,7 +104,7 @@ test("ownership wizard fits a mobile viewport", async ({ page }) => {
     .selectOption("11111111-1111-4111-8111-111111111111");
   await page.getByLabel("Jurisdiction").selectOption("england_wales");
   await page.getByLabel("Address line 1").fill("1 High Street");
-  await page.getByLabel("Postcode", { exact: true }).fill("SW1A 1AA");
+  await page.getByLabel(/^Postcode/).fill("SW1A 1AA");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByText("I own it personally").click();
   await expect(
@@ -165,7 +165,7 @@ test("personal ownership uses the owners list without another owner request", as
     .selectOption("11111111-1111-4111-8111-111111111111");
   await page.getByLabel("Jurisdiction").selectOption("england_wales");
   await page.getByLabel("Address line 1").fill("1 High Street");
-  await page.getByLabel("Postcode", { exact: true }).fill("SW1A 1AA");
+  await page.getByLabel(/^Postcode/).fill("SW1A 1AA");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByText("I own it personally").click();
   await expect(

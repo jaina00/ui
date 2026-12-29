@@ -171,7 +171,7 @@ export function SidebarNavigation({
                         !(
                           restrictedPropertyAccess &&
                           group.label === "Properties" &&
-                          item.label === "Owners"
+                          item.label === "Ownership"
                         ),
                     )
                     .map((item) =>
@@ -182,7 +182,7 @@ export function SidebarNavigation({
                           aria-current={
                             pathname === item.href ? "page" : undefined
                           }
-                          className={`${itemClass} min-h-10 px-3 ${pathname === item.href ? activeClass : idleClass}`}
+                          className={`${itemClass} min-h-10 px-3 ${pathname === item.href || (item.href === "/properties/ownership" && (pathname.startsWith("/properties/ownership/") || pathname.startsWith("/properties/owners"))) ? activeClass : idleClass}`}
                           onClick={onClose}
                         >
                           {item.label}

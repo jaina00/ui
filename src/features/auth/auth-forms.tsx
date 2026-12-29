@@ -9,6 +9,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
+import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { ApiRequestError } from "@/lib/api/client";
 import { login, register, safeReturnTo } from "./api";
@@ -106,6 +107,7 @@ function FormField({
   type = "text",
   autoComplete,
   error,
+  optional = false,
   ...inputProps
 }: {
   id: string;
@@ -113,25 +115,26 @@ function FormField({
   type?: string;
   autoComplete?: string;
   error?: string;
+  optional?: boolean;
 } & ComponentProps<typeof Input>) {
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium">
-        {label}
+      <label htmlFor={id}>
+        <FormFieldLabel required={!optional} optional={optional}>
+          {label}
+        </FormFieldLabel>
       </label>
       <Input
         id={id}
         type={type}
         autoComplete={autoComplete}
+        required={!optional}
+        aria-label={optional ? `${label} (optional)` : label}
         aria-invalid={Boolean(error)}
         aria-describedby={error ? `${id}-error` : undefined}
         {...inputProps}
       />
-      {error && (
-        <p id={`${id}-error`} className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
+      <FormFieldError id={`${id}-error`}>{error}</FormFieldError>
     </div>
   );
 }
@@ -143,8 +146,11 @@ export function LoginForm() {
   const {
     register: bind,
     handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<LoginValues>({ resolver: zodResolver(loginSchema) });
+    formState: { errors, touchedFields, isValid, isSubmitting },
+  } = useForm<LoginValues>({
+    resolver: zodResolver(loginSchema),
+    mode: "all",
+  });
 
   async function onSubmit(values: LoginValues) {
     setRequestError(null);
@@ -168,7 +174,7 @@ export function LoginForm() {
           label="Email"
           type="email"
           autoComplete="email"
-          error={errors.email?.message}
+          error={touchedFields.email ? errors.email?.message : undefined}
           {...bind("email")}
         />
         <FormField
@@ -176,7 +182,7 @@ export function LoginForm() {
           label="Password"
           type="password"
           autoComplete="current-password"
-          error={errors.password?.message}
+          error={touchedFields.password ? errors.password?.message : undefined}
           {...bind("password")}
         />
         {requestError && (
@@ -184,7 +190,11 @@ export function LoginForm() {
             {requestError}
           </p>
         )}
-        <Button type="submit" className="w-full" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={!isValid || isSubmitting}
+        >
           {isSubmitting ? "Signing in..." : "Sign in"}
         </Button>
       </form>
@@ -208,9 +218,10 @@ export function RegistrationForm() {
   const {
     register: bind,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, touchedFields, isValid, isSubmitting },
   } = useForm<RegistrationValues>({
     resolver: zodResolver(registrationSchema),
+    mode: "all",
     defaultValues: { firstName: "", middleNames: "", lastName: "" },
   });
 
@@ -242,21 +253,26 @@ export function RegistrationForm() {
           id="first-name"
           label="First name"
           autoComplete="given-name"
-          error={errors.firstName?.message}
+          error={
+            touchedFields.firstName ? errors.firstName?.message : undefined
+          }
           {...bind("firstName")}
         />
         <FormField
           id="middle-names"
-          label="Middle name(s) (optional)"
+          label="Middle name(s)"
+          optional
           autoComplete="additional-name"
-          error={errors.middleNames?.message}
+          error={
+            touchedFields.middleNames ? errors.middleNames?.message : undefined
+          }
           {...bind("middleNames")}
         />
         <FormField
           id="last-name"
           label="Last name"
           autoComplete="family-name"
-          error={errors.lastName?.message}
+          error={touchedFields.lastName ? errors.lastName?.message : undefined}
           {...bind("lastName")}
         />
         <FormField
@@ -264,7 +280,7 @@ export function RegistrationForm() {
           label="Email"
           type="email"
           autoComplete="email"
-          error={errors.email?.message}
+          error={touchedFields.email ? errors.email?.message : undefined}
           {...bind("email")}
         />
         <FormField
@@ -272,7 +288,7 @@ export function RegistrationForm() {
           label="Password"
           type="password"
           autoComplete="new-password"
-          error={errors.password?.message}
+          error={touchedFields.password ? errors.password?.message : undefined}
           {...bind("password")}
         />
         <FormField
@@ -280,7 +296,11 @@ export function RegistrationForm() {
           label="Confirm password"
           type="password"
           autoComplete="new-password"
-          error={errors.confirmPassword?.message}
+          error={
+            touchedFields.confirmPassword
+              ? errors.confirmPassword?.message
+              : undefined
+          }
           {...bind("confirmPassword")}
         />
         {requestError && (
@@ -288,7 +308,11 @@ export function RegistrationForm() {
             {requestError}
           </p>
         )}
-        <Button type="submit" className="w-full" disabled={isSubmitting}>
+        <Button
+          type="submit"
+          className="w-full"
+          disabled={!isValid || isSubmitting}
+        >
           {isSubmitting ? "Creating account..." : "Create account"}
         </Button>
       </form>

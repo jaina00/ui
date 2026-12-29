@@ -446,7 +446,7 @@ function IncomeTaxService({
                 Tax year {activeYear?.replace("-", "–")}
               </span>
             ) : availableYears.length > 1 ? (
-              <label className="text-muted-foreground flex items-center gap-2 text-sm">
+              <label className="text-muted-foreground flex items-center gap-2 text-sm font-semibold">
                 Tax year{" "}
                 <select
                   aria-label="Tax year"

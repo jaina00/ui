@@ -13,6 +13,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { useAuthenticatedUser } from "@/features/auth/use-authenticated-user";
 import { ApiRequestError } from "@/lib/api/client";
@@ -41,6 +42,7 @@ export function WorkspaceSetup() {
   });
   const [step, setStep] = useState<1 | 2>(1);
   const [editedName, setEditedName] = useState<string | null>(null);
+  const [nameTouched, setNameTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const submitting = useRef(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -53,6 +55,7 @@ export function WorkspaceSetup() {
   const user = userQuery.data;
   const workspace = workspaceQuery.data;
   const name = editedName ?? workspace?.name ?? "";
+  const nameValid = !!name.trim() && [...name.trim()].length <= 100;
   const invitationKey = ["workspace-invitations", user?.id, workspaceId];
   const invitationsQuery = useQuery({
     queryKey: invitationKey,
@@ -82,8 +85,8 @@ export function WorkspaceSetup() {
     event.preventDefault();
     if (!user || !workspace || submitting.current) return;
     const trimmed = name.trim();
-    if (!trimmed || (trimmed !== workspace.name && [...trimmed].length > 100)) {
-      setSaveError("Enter a workspace name of up to 100 characters.");
+    if (!nameValid) {
+      setNameTouched(true);
       return;
     }
     submitting.current = true;
@@ -232,6 +235,7 @@ export function WorkspaceSetup() {
 
       {step === 1 ? (
         <form
+          noValidate
           onSubmit={(event) => void continueToMembers(event)}
           className="mt-10"
         >
@@ -239,11 +243,12 @@ export function WorkspaceSetup() {
             Set up your workspace
           </h2>
           <div className="mt-5 space-y-2">
-            <label htmlFor="workspace-name" className="sr-only">
-              Workspace name
+            <label htmlFor="workspace-name" className="block">
+              <FormFieldLabel required>Workspace name</FormFieldLabel>
             </label>
             <Input
               id="workspace-name"
+              aria-label="Workspace name"
               value={name}
               onChange={(event) => {
                 setEditedName(event.target.value);
@@ -251,9 +256,16 @@ export function WorkspaceSetup() {
               }}
               maxLength={100}
               required
-              aria-describedby="workspace-name-help"
-              className="h-12 rounded-lg text-base"
+              aria-invalid={nameTouched && !nameValid}
+              aria-describedby={`workspace-name-help${nameTouched && !nameValid ? " workspace-name-error" : ""}`}
+              onBlur={() => setNameTouched(true)}
+              className="mt-1.5 h-12 rounded-lg text-base"
             />
+            <FormFieldError id="workspace-name-error">
+              {nameTouched && !nameValid
+                ? "Enter a workspace name of up to 100 characters."
+                : undefined}
+            </FormFieldError>
             <p
               id="workspace-name-help"
               className="text-app-secondary text-[13px] leading-5"
@@ -271,7 +283,7 @@ export function WorkspaceSetup() {
             </p>
           )}
           <div className="mt-9 flex justify-end">
-            <Button type="submit" size="lg" disabled={saving}>
+            <Button type="submit" size="lg" disabled={!nameValid || saving}>
               {saving ? "Saving workspace…" : "Continue"}
               {!saving && <ArrowRight aria-hidden="true" size={16} />}
             </Button>

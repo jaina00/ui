@@ -12,7 +12,12 @@ import {
   updatePropertyDetails,
   type PropertyRecord,
 } from "./api";
-import { DetailsFields, MortgageFields } from "./property-forms";
+import {
+  DetailsFields,
+  MortgageFields,
+  detailsValidationMessage,
+  mortgageValidationMessage,
+} from "./property-forms";
 import { formatPercentage, formatUkDate } from "./allocation-fields";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 
@@ -112,6 +117,13 @@ export function PropertyDetail({ id }: { id: string }) {
   };
   const record = editing && form ? form : data;
   const property = record.property;
+  const formValid =
+    !!form &&
+    (tab === "overview"
+      ? !detailsValidationMessage(form.property)
+      : tab === "mortgage"
+        ? !mortgageValidationMessage(form.mortgage, answered)
+        : true);
   return (
     <main className="mx-auto w-full max-w-6xl px-5 py-9 sm:px-8 lg:py-12">
       <Link
@@ -296,10 +308,20 @@ export function PropertyDetail({ id }: { id: string }) {
       )}
       {editing && (
         <div className="mt-5 flex justify-end gap-3">
-          <Button variant="outline" onClick={() => setEditing(false)}>
+          <Button
+            variant="outline"
+            className="h-10 px-4"
+            onClick={() => setEditing(false)}
+          >
             Cancel
           </Button>
-          <Button disabled={save.isPending} onClick={() => save.mutate()}>
+          <Button
+            className="h-10 px-4"
+            disabled={!formValid || save.isPending}
+            onClick={() => {
+              if (formValid && !save.isPending) save.mutate();
+            }}
+          >
             {save.isPending ? "Saving…" : "Save changes"}
           </Button>
         </div>

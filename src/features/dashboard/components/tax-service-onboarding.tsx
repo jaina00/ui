@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { connectMtdIncomeTax } from "@/features/hmrc-obligations/api";
 
@@ -14,6 +15,7 @@ export function TaxServiceOnboarding({
     "service",
   );
   const [nino, setNino] = useState("");
+  const [ninoTouched, setNinoTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -38,6 +40,10 @@ export function TaxServiceOnboarding({
 
   function continueToConnect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!nino.trim()) {
+      setNinoTouched(true);
+      return;
+    }
     setStep("connect");
   }
 
@@ -86,29 +92,48 @@ export function TaxServiceOnboarding({
             <p className="text-muted-foreground mt-3">
               Enter your National Insurance number to connect to HMRC.
             </p>
-            <form onSubmit={continueToConnect} className="mt-6 space-y-4">
-              <label htmlFor="nino" className="block font-medium">
-                National Insurance number
+            <form
+              noValidate
+              onSubmit={continueToConnect}
+              className="mt-6 space-y-4"
+            >
+              <label htmlFor="nino" className="block">
+                <FormFieldLabel required>
+                  National Insurance number
+                </FormFieldLabel>
               </label>
               <Input
                 id="nino"
+                aria-label="National Insurance number"
                 name="nino"
                 value={nino}
                 required
+                aria-invalid={ninoTouched && !nino.trim()}
+                aria-describedby={
+                  ninoTouched && !nino.trim() ? "nino-error" : undefined
+                }
+                onBlur={() => setNinoTouched(true)}
                 maxLength={9}
                 autoComplete="off"
                 onChange={(event) =>
                   setNino(event.target.value.replace(/\s/g, "").toUpperCase())
                 }
               />
-              <div className="flex gap-3">
-                <Button type="submit">Continue</Button>
+              <FormFieldError id="nino-error">
+                {ninoTouched && !nino.trim()
+                  ? "Enter your National Insurance number."
+                  : undefined}
+              </FormFieldError>
+              <div className="flex justify-end gap-3">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setStep("service")}
                 >
                   Back
+                </Button>
+                <Button type="submit" disabled={!nino.trim()}>
+                  Continue
                 </Button>
               </div>
             </form>
@@ -125,20 +150,20 @@ export function TaxServiceOnboarding({
                 {error}
               </p>
             )}
-            <div className="mt-6 flex gap-3">
-              <Button
-                type="button"
-                disabled={submitting}
-                onClick={() => void connect()}
-              >
-                {submitting ? "Connecting…" : "Connect to HMRC"}
-              </Button>
+            <div className="mt-6 flex justify-end gap-3">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => setStep("taxpayer")}
               >
                 Back
+              </Button>
+              <Button
+                type="button"
+                disabled={submitting}
+                onClick={() => void connect()}
+              >
+                {submitting ? "Connecting…" : "Connect to HMRC"}
               </Button>
             </div>
           </>

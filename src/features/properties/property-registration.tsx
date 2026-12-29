@@ -24,8 +24,10 @@ import {
 import {
   DetailsFields,
   MortgageFields,
+  detailsValidationMessage,
   emptyDetails,
   emptyMortgage,
+  mortgageValidationMessage,
 } from "./property-forms";
 
 const steps = ["Property details", "Ownership", "Mortgage", "Review"] as const;
@@ -143,18 +145,9 @@ export function PropertyRegistration() {
     key: K,
     value: RegisterPropertyInput[K],
   ) => setInput((previous) => ({ ...previous, [key]: value }));
-  const validateStep = () => {
-    if (step === 0) {
-      if (
-        !input.details.addressLine1.trim() ||
-        (input.details.location === "uk" &&
-          (!input.details.postcode?.trim() || !input.details.jurisdiction)) ||
-        (input.details.location === "overseas" &&
-          !input.details.country?.trim())
-      )
-        return "Complete the required property details.";
-    }
-    if (step === 1) {
+  const validateStep = (targetStep = step) => {
+    if (targetStep === 0) return detailsValidationMessage(input.details);
+    if (targetStep === 1) {
       const { allocation } = input;
       if (!allocation.choice) return "Choose how the property is owned.";
       if (!allocation.effectiveFrom || allocation.effectiveFrom > ukToday())
@@ -182,17 +175,8 @@ export function PropertyRegistration() {
       )
         return "The income and expense allocation must total exactly 100%.";
     }
-    if (step === 2) {
-      if (!mortgageAnswered)
-        return "Choose whether the property has a mortgage.";
-      if (input.mortgage.hasMortgage && !input.mortgage.repaymentType)
-        return "Choose a mortgage repayment type.";
-      if (
-        Boolean(input.mortgage.dealEndMonth) !==
-        Boolean(input.mortgage.dealEndYear)
-      )
-        return "Enter both month and year for the mortgage deal end date.";
-    }
+    if (targetStep === 2)
+      return mortgageValidationMessage(input.mortgage, mortgageAnswered);
     return "";
   };
   const continueStep = () => {
@@ -374,10 +358,11 @@ export function PropertyRegistration() {
           {error || registrationErrorMessage(create.error)}
         </p>
       )}
-      <div className="mt-6 flex flex-wrap items-center gap-3">
+      <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
         {step > 0 && (
           <Button
             variant="outline"
+            className="mr-auto h-10 px-4"
             onClick={() => {
               setError("");
               setStep(step - 1);
@@ -386,25 +371,41 @@ export function PropertyRegistration() {
             Back
           </Button>
         )}
-        <Link
-          className="text-app-secondary ml-auto inline-flex min-h-10 items-center px-3 text-sm"
-          href="/properties/portfolio"
+        <Button
+          variant="outline"
+          nativeButton={false}
+          className="h-10 px-4"
+          render={<Link href="/properties/portfolio" />}
           onClick={() => sessionStorage.removeItem(draftKey)}
         >
           Cancel
-        </Link>
+        </Button>
         {step < 3 ? (
           <Button
+            className="h-10 px-4"
             onClick={continueStep}
-            disabled={step === 1 && Boolean(validateStep())}
+            disabled={Boolean(validateStep())}
           >
             Continue
           </Button>
         ) : (
           <Button
-            disabled={create.isPending}
+            className="h-10 px-4"
+            disabled={
+              create.isPending ||
+              [0, 1, 2].some((targetStep) => Boolean(validateStep(targetStep)))
+            }
             onClick={() => {
-              if (!create.isPending) create.mutate(input);
+              if (create.isPending) return;
+              const invalidStep = [0, 1, 2].find((targetStep) =>
+                validateStep(targetStep),
+              );
+              if (invalidStep !== undefined) {
+                setStep(invalidStep);
+                setError(validateStep(invalidStep));
+                return;
+              }
+              create.mutate(input);
             }}
           >
             {create.isPending ? "Adding property…" : "Add property"}

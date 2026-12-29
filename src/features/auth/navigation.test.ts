@@ -25,6 +25,12 @@ describe("authenticated navigation", () => {
       { label: "Self Assessment" },
       { label: "VAT" },
     ]);
+    expect(
+      navigationGroups.find((group) => group.label === "Properties")?.items,
+    ).toEqual([
+      { label: "All properties", href: "/properties" },
+      { label: "Ownership", href: "/properties/ownership" },
+    ]);
   });
 
   it("maps preserved tax routes to the Tax menu and uses real name parts", () => {

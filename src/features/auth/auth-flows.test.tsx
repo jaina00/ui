@@ -131,17 +131,24 @@ describe("authentication forms", () => {
     await user.type(screen.getByLabelText("Email"), "person@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.type(screen.getByLabelText("Confirm password"), "different123");
-    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await user.tab();
     expect(
       await screen.findByText("Passwords do not match"),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeDisabled();
     expect(fetchMock).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByLabelText("Confirm password"), {
       target: { value: "password123" },
     });
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Create account" }),
+      ).toBeEnabled(),
+    );
     await user.click(screen.getByRole("button", { name: "Create account" }));
-
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -172,7 +179,13 @@ describe("authentication forms", () => {
     await user.type(screen.getByLabelText("Email"), "person@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.type(screen.getByLabelText("Confirm password"), "password123");
-    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(
+      screen.getByRole("button", { name: "Create account" }),
+    ).toBeDisabled();
+    await user.click(screen.getByLabelText("First name"));
+    await user.tab();
+    await user.click(screen.getByLabelText("Last name"));
+    await user.tab();
 
     expect(await screen.findByText("Enter your first name")).toBeVisible();
     expect(screen.getByText("Enter your last name")).toBeVisible();

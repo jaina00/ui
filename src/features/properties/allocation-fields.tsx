@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Info, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import {
   listOwners,
@@ -85,6 +86,9 @@ export function AllocationFields({
 }) {
   const workspaceId = useWorkspaceSelection()?.id;
   const [ownerSearch, setOwnerSearch] = useState("");
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const touch = (field: string) =>
+    setTouched((current) => ({ ...current, [field]: true }));
   const { data: owners = [], refetch } = useQuery({
     queryKey: ["property-owners", workspaceId],
     queryFn: () => listOwners(workspaceId!),
@@ -96,6 +100,7 @@ export function AllocationFields({
   const choice = (next: RegistrationAllocationInput["choice"]) => {
     if (!next) return;
     setOwnerSearch("");
+    setTouched({});
     if (next === "personal")
       onChange({
         ...value,
@@ -201,9 +206,14 @@ export function AllocationFields({
   );
   return (
     <div className="space-y-6">
-      <fieldset>
-        <legend className="text-app-foreground text-sm font-medium">
-          How is the property owned?
+      <fieldset
+        onBlur={() => touch("choice")}
+        aria-describedby={
+          touched.choice && !value.choice ? "ownership-choice-error" : undefined
+        }
+      >
+        <legend className="text-app-foreground text-sm font-semibold">
+          <FormFieldLabel required>How is the property owned?</FormFieldLabel>
         </legend>
         <div className="mt-3 space-y-2">
           {(
@@ -232,6 +242,7 @@ export function AllocationFields({
               <input
                 type="radio"
                 name="ownership-choice"
+                required
                 className="accent-app-accent size-4"
                 checked={value.choice === id}
                 onChange={() => choice(id)}
@@ -247,6 +258,11 @@ export function AllocationFields({
             </label>
           ))}
         </div>
+        <FormFieldError id="ownership-choice-error">
+          {touched.choice && !value.choice
+            ? "Choose how the property is owned."
+            : undefined}
+        </FormFieldError>
       </fieldset>
       {value.choice === "company" && (
         <div
@@ -307,54 +323,92 @@ export function AllocationFields({
               key={index}
               className="grid grid-cols-[1fr_7rem_auto] items-end gap-3"
             >
-              <label className="text-sm">
-                Owner
-                {index === 0 ? (
-                  <span className="border-app-border mt-1.5 block rounded-lg border px-3 py-2">
-                    {ownerName(currentUserOwner)}
-                  </span>
-                ) : (
-                  <select
-                    aria-label={`Owner ${index + 1}`}
-                    className="border-app-border mt-1.5 h-10 w-full rounded-lg border px-3"
-                    value={share.ownerId}
-                    onChange={(event) =>
-                      updateShare(index, { ownerId: event.target.value })
+              <div>
+                <label className="block text-sm">
+                  <FormFieldLabel required>Owner</FormFieldLabel>
+                  {index === 0 ? (
+                    <span className="border-app-border mt-1.5 block rounded-lg border px-3 py-2">
+                      {ownerName(currentUserOwner)}
+                    </span>
+                  ) : (
+                    <select
+                      aria-label={`Owner ${index + 1}`}
+                      className="border-app-border aria-invalid:border-destructive mt-1.5 h-10 w-full rounded-lg border px-3"
+                      required
+                      aria-invalid={
+                        !!touched[`owner-${index}`] && !share.ownerId
+                      }
+                      aria-describedby={
+                        touched[`owner-${index}`] && !share.ownerId
+                          ? `allocation-owner-${index}-error`
+                          : undefined
+                      }
+                      onBlur={() => touch(`owner-${index}`)}
+                      value={share.ownerId}
+                      onChange={(event) =>
+                        updateShare(index, { ownerId: event.target.value })
+                      }
+                    >
+                      <option value="">Select an owner</option>
+                      {owners
+                        .filter(
+                          (owner) =>
+                            owner.ownerType === "individual" &&
+                            !owner.isCurrentUser,
+                        )
+                        .map((owner) => (
+                          <option
+                            key={owner.id}
+                            value={owner.id}
+                            disabled={value.shares.some(
+                              (item, at) =>
+                                at !== index && item.ownerId === owner.id,
+                            )}
+                          >
+                            {ownerName(owner)}
+                          </option>
+                        ))}
+                    </select>
+                  )}
+                </label>
+                <FormFieldError id={`allocation-owner-${index}-error`}>
+                  {touched[`owner-${index}`] && !share.ownerId
+                    ? "Select an owner."
+                    : undefined}
+                </FormFieldError>
+              </div>
+              <div>
+                <label className="block text-sm">
+                  <FormFieldLabel required>Share (%)</FormFieldLabel>
+                  <Input
+                    className="mt-1.5"
+                    aria-label="Share (%)"
+                    inputMode="decimal"
+                    required
+                    aria-invalid={
+                      !!touched[`percentage-${index}`] &&
+                      (allocationUnits(share.percentage) ?? 0) <= 0
                     }
-                  >
-                    <option value="">Select an owner</option>
-                    {owners
-                      .filter(
-                        (owner) =>
-                          owner.ownerType === "individual" &&
-                          !owner.isCurrentUser,
-                      )
-                      .map((owner) => (
-                        <option
-                          key={owner.id}
-                          value={owner.id}
-                          disabled={value.shares.some(
-                            (item, at) =>
-                              at !== index && item.ownerId === owner.id,
-                          )}
-                        >
-                          {ownerName(owner)}
-                        </option>
-                      ))}
-                  </select>
-                )}
-              </label>
-              <label className="text-sm">
-                Share (%)
-                <Input
-                  className="mt-1.5"
-                  inputMode="decimal"
-                  value={share.percentage}
-                  onChange={(event) =>
-                    updateShare(index, { percentage: event.target.value })
-                  }
-                />
-              </label>
+                    aria-describedby={
+                      touched[`percentage-${index}`] &&
+                      (allocationUnits(share.percentage) ?? 0) <= 0
+                        ? `allocation-percentage-${index}-error`
+                        : undefined
+                    }
+                    onBlur={() => touch(`percentage-${index}`)}
+                    value={share.percentage}
+                    onChange={(event) =>
+                      updateShare(index, { percentage: event.target.value })
+                    }
+                  />
+                </label>
+                <FormFieldError id={`allocation-percentage-${index}-error`}>
+                  {touched[`percentage-${index}`] &&
+                  (allocationUnits(share.percentage) ?? 0) <= 0
+                    ? "Enter a valid share greater than 0%."
+                    : undefined}
+                </FormFieldError>
+              </div>
               {index > 1 ? (
                 <button
                   type="button"
@@ -387,10 +441,17 @@ export function AllocationFields({
             </Link>
             .
           </p>
-          <p className="text-sm">
+          <p className="text-sm font-semibold">
             Total allocation:{" "}
             <strong>{total === null ? "Invalid" : `${total / 10000}%`}</strong>
           </p>
+          <FormFieldError id="allocation-total-error">
+            {Object.keys(touched).some((field) =>
+              field.startsWith("percentage-"),
+            ) && total !== 1_000_000
+              ? "The allocation must total 100%."
+              : undefined}
+          </FormFieldError>
           <p className="bg-app-subtle text-app-secondary flex gap-2 rounded-lg p-3 text-xs">
             <Info className="size-4 shrink-0" />
             {equal ? (
@@ -422,35 +483,52 @@ export function AllocationFields({
             value={ownerSearch}
             onChange={(event) => setOwnerSearch(event.target.value)}
           />
-          <label className="block text-sm">
-            Company
-            <select
-              className="border-app-border mt-1.5 h-10 w-full rounded-lg border px-3"
-              value={value.shares[0]?.ownerId || ""}
-              onChange={(event) =>
-                onChange({
-                  ...value,
-                  shares: [{ ownerId: event.target.value, percentage: "100" }],
-                })
-              }
-            >
-              <option value="">Select a company</option>
-              {owners
-                .filter(
-                  (owner) =>
-                    owner.id === value.shares[0]?.ownerId ||
-                    availableOwners.some(
-                      (available) => available.id === owner.id,
-                    ),
-                )
-                .filter((owner) => owner.ownerType === "company")
-                .map((owner) => (
-                  <option key={owner.id} value={owner.id}>
-                    {ownerName(owner)}
-                  </option>
-                ))}
-            </select>
-          </label>
+          <div>
+            <label className="block text-sm">
+              <FormFieldLabel required>Company</FormFieldLabel>
+              <select
+                className="border-app-border aria-invalid:border-destructive mt-1.5 h-10 w-full rounded-lg border px-3"
+                required
+                aria-invalid={!!touched.company && !value.shares[0]?.ownerId}
+                aria-describedby={
+                  touched.company && !value.shares[0]?.ownerId
+                    ? "company-owner-error"
+                    : undefined
+                }
+                onBlur={() => touch("company")}
+                value={value.shares[0]?.ownerId || ""}
+                onChange={(event) =>
+                  onChange({
+                    ...value,
+                    shares: [
+                      { ownerId: event.target.value, percentage: "100" },
+                    ],
+                  })
+                }
+              >
+                <option value="">Select a company</option>
+                {owners
+                  .filter(
+                    (owner) =>
+                      owner.id === value.shares[0]?.ownerId ||
+                      availableOwners.some(
+                        (available) => available.id === owner.id,
+                      ),
+                  )
+                  .filter((owner) => owner.ownerType === "company")
+                  .map((owner) => (
+                    <option key={owner.id} value={owner.id}>
+                      {ownerName(owner)}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <FormFieldError id="company-owner-error">
+              {touched.company && !value.shares[0]?.ownerId
+                ? "Select a company."
+                : undefined}
+            </FormFieldError>
+          </div>
           <p className="text-app-secondary mt-2 text-xs">
             Can’t find the company?{" "}
             <Link
@@ -464,31 +542,52 @@ export function AllocationFields({
         </div>
       )}
       {value.choice && (
-        <label className="block text-sm font-medium">
-          {value.choice === "joint"
-            ? "Allocation start date"
-            : "Ownership start date"}
-          <span className="text-app-secondary mt-1 block text-xs font-normal">
-            {value.choice === "joint"
-              ? "When did this income and expense split begin?"
-              : "When did the current ownership begin?"}
-          </span>
-          <Input
-            type="date"
-            className="mt-1.5 max-w-xs"
-            value={value.effectiveFrom}
-            max={ukToday()}
-            onChange={(event) =>
-              onChange({ ...value, effectiveFrom: event.target.value })
-            }
-            required
-          />
-          {value.effectiveFrom && (
-            <span className="text-app-secondary mt-1.5 block text-xs font-normal">
-              {formatUkDate(value.effectiveFrom)}
+        <div>
+          <label className="block text-sm font-semibold">
+            <FormFieldLabel required>
+              {value.choice === "joint"
+                ? "Allocation start date"
+                : "Ownership start date"}
+            </FormFieldLabel>
+            <span className="text-app-secondary mt-1 block text-xs font-normal">
+              {value.choice === "joint"
+                ? "When did this income and expense split begin?"
+                : "When did the current ownership begin?"}
             </span>
-          )}
-        </label>
+            <Input
+              type="date"
+              className="mt-1.5 max-w-xs"
+              value={value.effectiveFrom}
+              max={ukToday()}
+              onBlur={() => touch("effectiveFrom")}
+              aria-invalid={
+                !!touched.effectiveFrom &&
+                (!value.effectiveFrom || value.effectiveFrom > ukToday())
+              }
+              aria-describedby={
+                touched.effectiveFrom &&
+                (!value.effectiveFrom || value.effectiveFrom > ukToday())
+                  ? "effective-from-error"
+                  : undefined
+              }
+              onChange={(event) =>
+                onChange({ ...value, effectiveFrom: event.target.value })
+              }
+              required
+            />
+            {value.effectiveFrom && (
+              <span className="text-app-secondary mt-1.5 block text-xs font-normal">
+                {formatUkDate(value.effectiveFrom)}
+              </span>
+            )}
+          </label>
+          <FormFieldError id="effective-from-error">
+            {touched.effectiveFrom &&
+            (!value.effectiveFrom || value.effectiveFrom > ukToday())
+              ? "Enter a valid start date that is not in the future."
+              : undefined}
+          </FormFieldError>
+        </div>
       )}
     </div>
   );

@@ -84,7 +84,7 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
       )}
       <div className="mt-8 flex flex-wrap items-end gap-3">
         <label className="min-w-52 flex-1 sm:max-w-sm">
-          <span className="text-app-secondary mb-1.5 block text-xs">
+          <span className="text-app-secondary mb-1.5 block text-xs font-semibold">
             Search properties
           </span>
           <span className="relative block">
@@ -104,7 +104,7 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
           </span>
         </label>
         {mode === "all" && (
-          <label className="text-app-secondary text-xs">
+          <label className="text-app-secondary text-xs font-semibold">
             Property type
             <select
               className="border-app-border bg-background text-app-foreground mt-1.5 block h-9 min-w-40 rounded-lg border px-3 text-sm"
@@ -203,9 +203,9 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
             <table className="w-full min-w-[520px] text-left text-sm">
               <thead className="bg-app-subtle text-app-secondary text-xs">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Property address</th>
-                  <th className="px-5 py-3 font-medium">Property type</th>
-                  <th className="px-5 py-3 font-medium">Actions</th>
+                  <th className="px-5 py-3 font-semibold">Property address</th>
+                  <th className="px-5 py-3 font-semibold">Property type</th>
+                  <th className="px-5 py-3 font-semibold">Actions</th>
                 </tr>
               </thead>
               <tbody>

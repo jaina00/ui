@@ -49,7 +49,7 @@ test("registers a property through the frontend against the live backend", async
   await page.getByLabel("Jurisdiction").selectOption("england_wales");
   await page.getByLabel("Address line 1").fill("1 High Street");
   await page.getByLabel("Town or city").fill("London");
-  await page.getByLabel("Postcode", { exact: true }).fill("SW1A 1AA");
+  await page.getByLabel(/^Postcode/).fill("SW1A 1AA");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByText("I own it personally").click();
   await page.getByRole("link", { name: "Set up your owner identity" }).click();
@@ -103,7 +103,7 @@ test("registers a property through the frontend against the live backend", async
   await page.goto("/properties/new");
   await page.getByLabel("Jurisdiction").selectOption("england_wales");
   await page.getByLabel("Address line 1").fill("2 High Street");
-  await page.getByLabel("Postcode", { exact: true }).fill("SW1A 1AA");
+  await page.getByLabel(/^Postcode/).fill("SW1A 1AA");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByText("I own it jointly").click();
   await page.getByLabel("Owner 2").selectOption({ label: "Jamie Smith" });

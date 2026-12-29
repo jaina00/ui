@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import {
   createOwner,
@@ -15,6 +16,11 @@ import {
   type ManagedOwnerInput,
 } from "./api";
 import { ownerName } from "./allocation-fields";
+import {
+  validateOwnerInput,
+  type OwnerErrors,
+  type OwnerField,
+} from "./owner-validation";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 
 const empty: ManagedOwnerInput = {
@@ -27,7 +33,7 @@ const empty: ManagedOwnerInput = {
 const safeReturn = (path: string | null) =>
   path === "/properties/new" ? path : null;
 
-export function OwnersPage() {
+export function OwnersPage({ embedded = false }: { embedded?: boolean }) {
   const workspaceId = useWorkspaceSelection()?.id;
   const params = useSearchParams();
   const returnTo = safeReturn(params.get("returnTo"));
@@ -54,8 +60,13 @@ export function OwnersPage() {
         (descending ? -1 : 1) *
         ownerName(a).localeCompare(ownerName(b), "en-GB"),
     );
+  const Container = embedded ? "div" : "main";
   return (
-    <main className="mx-auto w-full max-w-6xl px-5 py-9 sm:px-8">
+    <Container
+      className={
+        embedded ? "w-full" : "mx-auto w-full max-w-6xl px-5 py-9 sm:px-8"
+      }
+    >
       {returnTo && (
         <Link
           href={returnTo}
@@ -66,12 +77,16 @@ export function OwnersPage() {
       )}
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h1 className="text-app-foreground text-[29px] font-medium">
-            Owners
-          </h1>
-          <p className="text-app-secondary mt-1 text-sm">
-            Manage individuals and companies that own your properties.
-          </p>
+          {!embedded && (
+            <>
+              <h1 className="text-app-foreground text-[29px] font-medium">
+                Owners
+              </h1>
+              <p className="text-app-secondary mt-1 text-sm">
+                Manage individuals and companies that own your properties.
+              </p>
+            </>
+          )}
         </div>
         <Link
           className="bg-app-accent inline-flex min-h-10 items-center gap-2 rounded-lg px-4 text-sm text-white"
@@ -117,14 +132,14 @@ export function OwnersPage() {
           <table className="w-full text-left text-sm">
             <thead className="bg-app-subtle text-app-secondary">
               <tr>
-                <th className="px-4 py-3">
+                <th className="px-4 py-3 font-semibold">
                   <button onClick={() => setDescending(!descending)}>
                     Name {descending ? "↓" : "↑"}
                   </button>
                 </th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Properties</th>
-                <th className="px-4 py-3">Action</th>
+                <th className="px-4 py-3 font-semibold">Type</th>
+                <th className="px-4 py-3 font-semibold">Properties</th>
+                <th className="px-4 py-3 font-semibold">Action</th>
               </tr>
             </thead>
             <tbody>
@@ -149,7 +164,7 @@ export function OwnersPage() {
           </table>
         </div>
       )}
-    </main>
+    </Container>
   );
 }
 
@@ -172,6 +187,15 @@ export function OwnerFormPage({
   });
   const [draft, setDraft] = useState<ManagedOwnerInput | null>(null);
   const [error, setError] = useState("");
+  const [touched, setTouched] = useState<Partial<Record<OwnerField, boolean>>>(
+    {},
+  );
+  const touch = (field: OwnerField) =>
+    setTouched((current) => ({ ...current, [field]: true }));
+  const ownerTypeRef = useRef<HTMLSelectElement>(null);
+  const firstNameRef = useRef<HTMLInputElement>(null);
+  const lastNameRef = useRef<HTMLInputElement>(null);
+  const companyNameRef = useRef<HTMLInputElement>(null);
   const value =
     draft ||
     (data
@@ -183,6 +207,14 @@ export function OwnerFormPage({
           companyName: data.owner.companyName,
         }
       : empty);
+  const validation = validateOwnerInput(value);
+  const fieldErrors: OwnerErrors = {
+    ownerType: touched.ownerType ? validation.ownerType : undefined,
+    firstName: touched.firstName ? validation.firstName : undefined,
+    lastName: touched.lastName ? validation.lastName : undefined,
+    companyName: touched.companyName ? validation.companyName : undefined,
+  };
+  const valid = Object.keys(validation).length === 0;
   const change = (patch: Partial<ManagedOwnerInput>) =>
     setDraft({ ...value, ...patch });
   const save = useMutation({
@@ -210,12 +242,18 @@ export function OwnerFormPage({
       ),
   });
   const submit = () => {
-    if (
-      value.ownerType === "individual"
-        ? !value.firstName?.trim() || !value.lastName?.trim()
-        : !value.companyName?.trim()
-    ) {
-      setError("Complete the required name fields.");
+    const errors = validateOwnerInput(value);
+    setTouched({
+      ownerType: true,
+      firstName: true,
+      lastName: true,
+      companyName: true,
+    });
+    if (Object.keys(errors).length) {
+      if (errors.ownerType) ownerTypeRef.current?.focus();
+      else if (errors.firstName) firstNameRef.current?.focus();
+      else if (errors.lastName) lastNameRef.current?.focus();
+      else companyNameRef.current?.focus();
       return;
     }
     setError("");
@@ -225,7 +263,7 @@ export function OwnerFormPage({
     <main className="mx-auto w-full max-w-2xl px-5 py-9 sm:px-8">
       <Link
         className="text-app-secondary inline-flex items-center gap-2 text-sm"
-        href={returnTo || "/properties/owners"}
+        href={returnTo || "/properties/ownership?tab=owners"}
       >
         <ArrowLeft className="size-4" />{" "}
         {returnTo ? "Return to property registration" : "Owners"}
@@ -244,39 +282,66 @@ export function OwnerFormPage({
       </p>
       <div className="border-app-border mt-7 space-y-5 rounded-xl border p-5 sm:p-7">
         {!currentUser && !editId && (
-          <label className="block text-sm font-medium">
-            Owner type
-            <select
-              className="border-app-border mt-1.5 h-10 w-full rounded-lg border px-3"
-              value={value.ownerType}
-              onChange={(event) =>
-                change({
-                  ownerType: event.target
-                    .value as ManagedOwnerInput["ownerType"],
-                  firstName: null,
-                  middleNames: null,
-                  lastName: null,
-                  companyName: null,
-                })
-              }
-            >
-              <option value="individual">Individual</option>
-              <option value="company">Limited company</option>
-            </select>
-          </label>
+          <div>
+            <label className="block">
+              <FormFieldLabel required>Owner type</FormFieldLabel>
+              <select
+                ref={ownerTypeRef}
+                required
+                aria-invalid={!!fieldErrors.ownerType}
+                aria-describedby={
+                  fieldErrors.ownerType ? "owner-type-error" : undefined
+                }
+                className="border-app-border aria-invalid:border-destructive mt-1.5 h-10 w-full rounded-lg border px-3"
+                value={value.ownerType}
+                onBlur={() => touch("ownerType")}
+                onChange={(event) => {
+                  change({
+                    ownerType: event.target
+                      .value as ManagedOwnerInput["ownerType"],
+                    firstName: null,
+                    middleNames: null,
+                    lastName: null,
+                    companyName: null,
+                  });
+                  setTouched({});
+                }}
+              >
+                <option value="individual">Individual</option>
+                <option value="company">Limited company</option>
+              </select>
+            </label>
+            <FormFieldError id="owner-type-error">
+              {fieldErrors.ownerType}
+            </FormFieldError>
+          </div>
         )}
         {value.ownerType === "individual" ? (
           <>
-            <label className="block text-sm font-medium">
-              First name
-              <Input
-                className="mt-1.5"
-                value={value.firstName || ""}
-                onChange={(event) => change({ firstName: event.target.value })}
-              />
-            </label>
-            <label className="block text-sm font-medium">
-              Middle name(s) (optional)
+            <div>
+              <label className="block">
+                <FormFieldLabel required>First name</FormFieldLabel>
+                <Input
+                  ref={firstNameRef}
+                  className="mt-1.5"
+                  required
+                  aria-invalid={!!fieldErrors.firstName}
+                  aria-describedby={
+                    fieldErrors.firstName ? "first-name-error" : undefined
+                  }
+                  value={value.firstName || ""}
+                  onBlur={() => touch("firstName")}
+                  onChange={(event) =>
+                    change({ firstName: event.target.value })
+                  }
+                />
+              </label>
+              <FormFieldError id="first-name-error">
+                {fieldErrors.firstName}
+              </FormFieldError>
+            </div>
+            <label className="block">
+              <FormFieldLabel optional>Middle name(s)</FormFieldLabel>
               <Input
                 className="mt-1.5"
                 value={value.middleNames || ""}
@@ -285,24 +350,50 @@ export function OwnerFormPage({
                 }
               />
             </label>
-            <label className="block text-sm font-medium">
-              Last name
-              <Input
-                className="mt-1.5"
-                value={value.lastName || ""}
-                onChange={(event) => change({ lastName: event.target.value })}
-              />
-            </label>
+            <div>
+              <label className="block">
+                <FormFieldLabel required>Last name</FormFieldLabel>
+                <Input
+                  ref={lastNameRef}
+                  className="mt-1.5"
+                  required
+                  aria-invalid={!!fieldErrors.lastName}
+                  aria-describedby={
+                    fieldErrors.lastName ? "last-name-error" : undefined
+                  }
+                  value={value.lastName || ""}
+                  onBlur={() => touch("lastName")}
+                  onChange={(event) => change({ lastName: event.target.value })}
+                />
+              </label>
+              <FormFieldError id="last-name-error">
+                {fieldErrors.lastName}
+              </FormFieldError>
+            </div>
           </>
         ) : (
-          <label className="block text-sm font-medium">
-            Company name
-            <Input
-              className="mt-1.5"
-              value={value.companyName || ""}
-              onChange={(event) => change({ companyName: event.target.value })}
-            />
-          </label>
+          <div>
+            <label className="block">
+              <FormFieldLabel required>Company name</FormFieldLabel>
+              <Input
+                ref={companyNameRef}
+                className="mt-1.5"
+                required
+                aria-invalid={!!fieldErrors.companyName}
+                aria-describedby={
+                  fieldErrors.companyName ? "company-name-error" : undefined
+                }
+                value={value.companyName || ""}
+                onBlur={() => touch("companyName")}
+                onChange={(event) =>
+                  change({ companyName: event.target.value })
+                }
+              />
+            </label>
+            <FormFieldError id="company-name-error">
+              {fieldErrors.companyName}
+            </FormFieldError>
+          </div>
         )}
       </div>
       {error && (
@@ -311,13 +402,21 @@ export function OwnerFormPage({
         </p>
       )}
       <div className="mt-5 flex justify-end gap-3">
-        <Link
-          className="border-app-border inline-flex min-h-10 items-center rounded-lg border px-4 text-sm"
-          href={returnTo || "/properties/owners"}
+        <Button
+          variant="outline"
+          nativeButton={false}
+          className="h-10 px-4"
+          render={
+            <Link href={returnTo || "/properties/ownership?tab=owners"} />
+          }
         >
           Cancel
-        </Link>
-        <Button disabled={save.isPending} onClick={submit}>
+        </Button>
+        <Button
+          className="h-10 px-4"
+          disabled={!valid || save.isPending}
+          onClick={submit}
+        >
           {save.isPending ? "Saving…" : "Save owner"}
         </Button>
       </div>
@@ -346,7 +445,10 @@ export function OwnerDetailPage({ id }: { id: string }) {
     );
   return (
     <main className="mx-auto w-full max-w-4xl px-5 py-9 sm:px-8">
-      <Link className="text-app-secondary text-sm" href="/properties/owners">
+      <Link
+        className="text-app-secondary text-sm"
+        href="/properties/ownership?tab=owners"
+      >
         ← Owners
       </Link>
       <div className="mt-5 flex justify-between">

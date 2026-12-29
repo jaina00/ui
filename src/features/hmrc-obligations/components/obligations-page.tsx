@@ -152,7 +152,7 @@ export function ObligationsPage({
           <>
             <div className="bg-card flex flex-wrap gap-4 rounded-xl border p-5">
               {enrolments.length > 1 && (
-                <label>
+                <label className="font-semibold">
                   Taxpayer
                   <select
                     aria-label="Taxpayer"
@@ -171,7 +171,7 @@ export function ObligationsPage({
                   </select>
                 </label>
               )}
-              <label>
+              <label className="font-semibold">
                 Tax year
                 <select
                   aria-label="Tax year"
@@ -186,7 +186,7 @@ export function ObligationsPage({
                   ))}
                 </select>
               </label>
-              <label>
+              <label className="font-semibold">
                 Business
                 <select
                   aria-label="Business"
@@ -215,7 +215,7 @@ export function ObligationsPage({
                   )}
                 </select>
               </label>
-              <label>
+              <label className="font-semibold">
                 Show
                 <select
                   aria-label="Filter returns"

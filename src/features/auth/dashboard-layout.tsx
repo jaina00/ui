@@ -162,9 +162,11 @@ export function DashboardLayout({
 
   const crumbs =
     pageNames[pathname] ??
-    (pathname.startsWith("/properties/")
-      ? ["Properties", "Property details"]
-      : ["Home"]);
+    (pathname.startsWith("/properties/ownership/")
+      ? ["Properties", "Ownership", "Ownership structure"]
+      : pathname.startsWith("/properties/")
+        ? ["Properties", "Property details"]
+        : ["Home"]);
   return (
     <div className="authenticated-app flex min-h-dvh min-w-0">
       <SidebarNavigation
@@ -218,7 +220,7 @@ export function DashboardLayout({
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {!preview && workspaces && (
-              <label className="text-app-secondary mr-2 flex items-center gap-2 text-xs">
+              <label className="text-app-secondary mr-2 flex items-center gap-2 text-xs font-semibold">
                 <span className="hidden sm:inline">Workspace</span>
                 <select
                   aria-label="Workspace"

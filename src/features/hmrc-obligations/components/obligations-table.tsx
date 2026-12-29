@@ -15,16 +15,16 @@ export function ObligationsTable({
         <caption className="sr-only">Income Tax returns</caption>
         <thead>
           <tr className="bg-muted/40 text-muted-foreground border-b text-xs tracking-wide uppercase">
-            <th scope="col" className="px-5 py-3.5 font-medium">
+            <th scope="col" className="px-5 py-3.5 font-semibold">
               Reporting period start
             </th>
-            <th scope="col" className="px-5 py-3.5 font-medium">
+            <th scope="col" className="px-5 py-3.5 font-semibold">
               Reporting period end
             </th>
-            <th scope="col" className="px-5 py-3.5 font-medium">
+            <th scope="col" className="px-5 py-3.5 font-semibold">
               Due date
             </th>
-            <th scope="col" className="px-5 py-3.5 font-medium">
+            <th scope="col" className="px-5 py-3.5 font-semibold">
               Status
             </th>
           </tr>

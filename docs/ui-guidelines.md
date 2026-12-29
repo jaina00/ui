@@ -20,6 +20,8 @@
 - Use progressive disclosure and plain English when a workflow does not need specialist terminology. Derive information the system already knows unambiguously; collect personal details only when the current task requires them.
 - Reserve summary cards for meaningful metrics, not contextual metadata. Never fabricate unavailable values; display an em dash or a clear empty state.
 - Keep cards compact and consistent in padding, alignment and height. Use primary buttons for primary actions and quieter controls for secondary actions. Forms need persistent labels, clear errors and accessible focus states. Tables need clear headings, readable alignment and horizontal containment on narrow screens.
+- On form screens, align sections to the same content boundaries and use spacing and typography for hierarchy. Border only functional groups, such as an editable table; avoid wrapping each section in a card or nesting bordered containers without a clear purpose.
+- Use semi-bold field labels and table headings/totals, a red asterisk after required labels, and muted regular text for optional labels. Disable submit until the form is valid. Show inline errors after touched fields are blurred while invalid, clear them as fields become valid, and avoid native validation popups. Revalidate before API submission.
 - Make deadlines and next actions easy to find. Show reporting status from saved HMRC obligations using the same UK calendar-day rules in summary views and detailed lists. Missing periods remain unknown.
 
 ## States and accessibility

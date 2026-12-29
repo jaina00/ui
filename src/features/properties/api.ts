@@ -54,6 +54,29 @@ export type ManagedOwnerInput = {
   companyName: string | null;
   associateWithUser?: boolean;
 };
+export type OwnershipStructureShare = {
+  propertyOwnerId: string;
+  ownerDisplayName: string;
+  ownerType: "individual" | "company";
+  ownershipPercentage: string | null;
+  incomeExpensePercentage: string;
+};
+export type OwnershipStructure = {
+  id: string;
+  name: string;
+  versionId: string;
+  versionNumber: number;
+  assignedPropertyCount: number;
+  shares: OwnershipStructureShare[];
+};
+export type CreateOwnershipStructureInput = {
+  name: string;
+  shares: {
+    ownerId: string;
+    ownershipPercentage: string | null;
+    incomeExpensePercentage: string;
+  }[];
+};
 export type PropertySummary = PropertyDetails & {
   id: string;
   createdAt: string;
@@ -141,6 +164,28 @@ export const getProperty = (workspaceId: string, id: string) =>
   );
 export const listOwners = (workspaceId: string) =>
   workspaceRequest<ManagedOwner[]>(workspaceId, "properties/owners");
+export const listOwnershipStructures = (workspaceId: string) =>
+  workspaceRequest<OwnershipStructure[]>(
+    workspaceId,
+    "properties/ownership-structures",
+  );
+export const getOwnershipStructure = (workspaceId: string, id: string) =>
+  workspaceRequest<OwnershipStructure>(
+    workspaceId,
+    `properties/ownership-structures/${id}`,
+  );
+export const createOwnershipStructure = (
+  workspaceId: string,
+  body: CreateOwnershipStructureInput,
+) =>
+  workspaceRequest<OwnershipStructure>(
+    workspaceId,
+    "properties/ownership-structures",
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
+  );
 export const getOwner = (workspaceId: string, id: string) =>
   workspaceRequest<{ owner: ManagedOwner; properties: PropertySummary[] }>(
     workspaceId,

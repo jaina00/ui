@@ -67,9 +67,12 @@ test("authenticated home and expanded Tax navigation", async ({ page }) => {
     "aria-expanded",
     "false",
   );
-  await expect(page.getByRole("link", { name: "Portfolio" })).toHaveAttribute(
+  await expect(
+    page.getByRole("link", { name: "All properties" }),
+  ).toHaveAttribute("href", "/properties");
+  await expect(page.getByRole("link", { name: "Ownership" })).toHaveAttribute(
     "href",
-    "/properties/portfolio",
+    "/properties/ownership",
   );
 });
 

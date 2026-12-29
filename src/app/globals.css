@@ -75,6 +75,11 @@
   --app-accent: #4658c4;
   --app-selected: #edeff8;
   --app-subtle: #f8f9fb;
+  --ownership-split-indigo: #4655b9;
+  --ownership-split-slate: #94a3b8;
+  --ownership-split-teal: #529c91;
+  --ownership-split-sand: #c6a16b;
+  --ownership-split-lavender: #9b8ac4;
   --member-full-surface: #eef0ff;
   --member-full-foreground: #4338ca;
   --member-restricted-surface: #fff4df;
@@ -112,6 +117,36 @@
     var(--font-auth-inter), Inter, ui-sans-serif, system-ui, sans-serif;
   font-size: 14px;
   font-weight: 400;
+}
+
+.authenticated-app .ownership-split-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.authenticated-app .ownership-split-bar {
+  display: flex;
+  width: 100%;
+  height: 6px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 9999px;
+}
+
+.authenticated-app .ownership-split-segment {
+  display: block;
+  height: 100%;
+  min-width: 0;
+  flex: none;
+  box-sizing: border-box;
+  border-right: 1px solid var(--card);
+}
+
+.authenticated-app .ownership-split-segment:last-child {
+  border-right: 0;
 }
 
 :root {

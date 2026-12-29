@@ -24,9 +24,8 @@ export const navigationGroups: readonly NavigationGroup[] = [
     label: "Properties",
     icon: Building2,
     items: [
-      { label: "Portfolio", href: "/properties/portfolio" },
       { label: "All properties", href: "/properties" },
-      { label: "Owners", href: "/properties/owners" },
+      { label: "Ownership", href: "/properties/ownership" },
     ],
   },
   {
@@ -115,6 +114,12 @@ export const pageNames: Record<string, readonly string[]> = {
   "/properties": ["Properties", "All properties"],
   "/properties/new": ["Properties", "Add property"],
   "/properties/owners": ["Properties", "Owners"],
+  "/properties/ownership": ["Properties", "Ownership"],
+  "/properties/ownership/new": [
+    "Properties",
+    "Ownership",
+    "Create ownership structure",
+  ],
   "/properties/owners/new": ["Properties", "Owners", "Add owner"],
   "/properties/owners/personal/new": [
     "Properties",

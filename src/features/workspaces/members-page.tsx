@@ -256,19 +256,19 @@ export function MembersPage() {
                 <table className="w-full min-w-[720px] text-left text-sm">
                   <thead className="text-app-secondary border-app-border border-b text-xs">
                     <tr>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Name
                       </th>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Email
                       </th>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Role
                       </th>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Property access
                       </th>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Actions
                       </th>
                     </tr>
@@ -526,16 +526,16 @@ export function MembersPage() {
                 <table className="w-full min-w-[580px] text-left text-sm">
                   <thead className="text-app-secondary border-app-border border-b text-xs">
                     <tr>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Name
                       </th>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Email
                       </th>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Role
                       </th>
-                      <th scope="col" className="px-5 py-3 font-normal">
+                      <th scope="col" className="px-5 py-3 font-semibold">
                         Action
                       </th>
                     </tr>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { FormFieldError, FormFieldLabel } from "@/components/ui/form-field";
 import {
   searchAddresses,
   type AddressSuggestion,
@@ -10,9 +11,9 @@ import {
   type PropertyDetails,
 } from "./api";
 
-const labelClass = "text-app-foreground block text-sm font-medium";
+const labelClass = "text-app-foreground block text-sm font-semibold";
 const selectClass =
-  "border-app-border bg-background text-app-foreground mt-1.5 h-10 w-full rounded-lg border px-3 text-sm";
+  "border-app-border bg-background text-app-foreground aria-invalid:border-destructive mt-1.5 h-10 w-full rounded-lg border px-3 text-sm";
 const fieldClass = "mt-1.5";
 
 export const emptyDetails: PropertyDetails = {
@@ -36,6 +37,34 @@ export const emptyMortgage: MortgageInput = {
   dealEndYear: null,
 };
 
+export function detailsValidationMessage(value: PropertyDetails): string {
+  return !value.addressLine1.trim() ||
+    (value.location === "uk" &&
+      (!value.postcode?.trim() || !value.jurisdiction)) ||
+    (value.location === "overseas" && !value.country?.trim())
+    ? "Complete the required property details."
+    : "";
+}
+
+export function mortgageValidationMessage(
+  value: MortgageInput,
+  answered: boolean,
+): string {
+  if (!answered) return "Choose whether the property has a mortgage.";
+  if (value.hasMortgage && !value.repaymentType)
+    return "Choose a mortgage repayment type.";
+  if (Boolean(value.dealEndMonth) !== Boolean(value.dealEndYear))
+    return "Enter both month and year for the mortgage deal end date.";
+  if (
+    value.dealEndYear !== null &&
+    (!Number.isInteger(value.dealEndYear) ||
+      value.dealEndYear < 1900 ||
+      value.dealEndYear > 2200)
+  )
+    return "Enter a valid mortgage deal end year.";
+  return "";
+}
+
 export function DetailsFields({
   value,
   onChange,
@@ -44,6 +73,9 @@ export function DetailsFields({
   onChange: (value: PropertyDetails) => void;
 }) {
   const [lookup, setLookup] = useState("");
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const touch = (field: string) =>
+    setTouched((current) => ({ ...current, [field]: true }));
   const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
   const [lookupState, setLookupState] = useState<
     "idle" | "loading" | "empty" | "error"
@@ -78,8 +110,9 @@ export function DetailsFields({
   return (
     <div className="grid gap-5 sm:grid-cols-2">
       <label className={labelClass}>
-        Property location
+        <FormFieldLabel required>Property location</FormFieldLabel>
         <select
+          required
           className={selectClass}
           value={value.location}
           onChange={(event) => {
@@ -100,37 +133,67 @@ export function DetailsFields({
         </select>
       </label>
       {value.location === "uk" ? (
-        <label className={labelClass}>
-          Jurisdiction
-          <select
-            className={selectClass}
-            value={value.jurisdiction || ""}
-            onChange={(event) =>
-              change(
-                "jurisdiction",
-                (event.target.value as PropertyDetails["jurisdiction"]) || null,
-              )
-            }
-          >
-            <option value="">Select jurisdiction</option>
-            <option value="england_wales">England and Wales</option>
-            <option value="scotland">Scotland</option>
-            <option value="northern_ireland">Northern Ireland</option>
-          </select>
-        </label>
+        <div>
+          <label className={labelClass}>
+            <FormFieldLabel required>Jurisdiction</FormFieldLabel>
+            <select
+              className={selectClass}
+              required
+              aria-invalid={touched.jurisdiction && !value.jurisdiction}
+              aria-describedby={
+                touched.jurisdiction && !value.jurisdiction
+                  ? "jurisdiction-error"
+                  : undefined
+              }
+              onBlur={() => touch("jurisdiction")}
+              value={value.jurisdiction || ""}
+              onChange={(event) =>
+                change(
+                  "jurisdiction",
+                  (event.target.value as PropertyDetails["jurisdiction"]) ||
+                    null,
+                )
+              }
+            >
+              <option value="">Select jurisdiction</option>
+              <option value="england_wales">England and Wales</option>
+              <option value="scotland">Scotland</option>
+              <option value="northern_ireland">Northern Ireland</option>
+            </select>
+          </label>
+          <FormFieldError id="jurisdiction-error">
+            {touched.jurisdiction && !value.jurisdiction
+              ? "Select a jurisdiction."
+              : undefined}
+          </FormFieldError>
+        </div>
       ) : (
-        <label className={labelClass}>
-          Country
-          <Input
-            className={fieldClass}
-            value={value.country || ""}
-            onChange={(event) => change("country", event.target.value)}
-            required
-          />
-        </label>
+        <div>
+          <label className={labelClass}>
+            <FormFieldLabel required>Country</FormFieldLabel>
+            <Input
+              className={fieldClass}
+              value={value.country || ""}
+              onChange={(event) => change("country", event.target.value)}
+              onBlur={() => touch("country")}
+              aria-invalid={touched.country && !value.country?.trim()}
+              aria-describedby={
+                touched.country && !value.country?.trim()
+                  ? "country-error"
+                  : undefined
+              }
+              required
+            />
+          </label>
+          <FormFieldError id="country-error">
+            {touched.country && !value.country?.trim()
+              ? "Enter a country."
+              : undefined}
+          </FormFieldError>
+        </div>
       )}
       <label className={labelClass}>
-        Property name or reference (optional)
+        <FormFieldLabel optional>Property name or reference</FormFieldLabel>
         <Input
           className={fieldClass}
           value={value.name || ""}
@@ -138,8 +201,9 @@ export function DetailsFields({
         />
       </label>
       <label className={labelClass}>
-        Property type
+        <FormFieldLabel required>Property type</FormFieldLabel>
         <select
+          required
           className={selectClass}
           value={value.propertyType}
           onChange={(event) =>
@@ -157,7 +221,7 @@ export function DetailsFields({
       {value.location === "uk" && (
         <div className="sm:col-span-2">
           <label className={labelClass} htmlFor="address-search">
-            Search for an address
+            <FormFieldLabel optional>Search for an address</FormFieldLabel>
           </label>
           <div className="relative mt-1.5">
             <Search
@@ -226,17 +290,31 @@ export function DetailsFields({
       <p className="text-app-secondary -mb-2 text-xs sm:col-span-2">
         Review or enter the address manually.
       </p>
+      <div>
+        <label className={labelClass}>
+          <FormFieldLabel required>Address line 1</FormFieldLabel>
+          <Input
+            className={fieldClass}
+            value={value.addressLine1}
+            onChange={(event) => change("addressLine1", event.target.value)}
+            onBlur={() => touch("addressLine1")}
+            aria-invalid={touched.addressLine1 && !value.addressLine1.trim()}
+            aria-describedby={
+              touched.addressLine1 && !value.addressLine1.trim()
+                ? "address-line-1-error"
+                : undefined
+            }
+            required
+          />
+        </label>
+        <FormFieldError id="address-line-1-error">
+          {touched.addressLine1 && !value.addressLine1.trim()
+            ? "Enter an address."
+            : undefined}
+        </FormFieldError>
+      </div>
       <label className={labelClass}>
-        Address line 1
-        <Input
-          className={fieldClass}
-          value={value.addressLine1}
-          onChange={(event) => change("addressLine1", event.target.value)}
-          required
-        />
-      </label>
-      <label className={labelClass}>
-        Address line 2 (optional)
+        <FormFieldLabel optional>Address line 2</FormFieldLabel>
         <Input
           className={fieldClass}
           value={value.addressLine2 || ""}
@@ -246,7 +324,7 @@ export function DetailsFields({
         />
       </label>
       <label className={labelClass}>
-        Town or city
+        <FormFieldLabel optional>Town or city</FormFieldLabel>
         <Input
           className={fieldClass}
           value={value.townCity || ""}
@@ -254,7 +332,7 @@ export function DetailsFields({
         />
       </label>
       <label className={labelClass}>
-        County or region (optional)
+        <FormFieldLabel optional>County or region</FormFieldLabel>
         <Input
           className={fieldClass}
           value={value.countyRegion || ""}
@@ -263,20 +341,48 @@ export function DetailsFields({
           }
         />
       </label>
-      <label className={labelClass}>
-        {value.location === "uk"
-          ? "Postcode"
-          : "Postcode or postal code (if applicable)"}
-        <Input
-          className={fieldClass}
-          value={value.postcode || ""}
-          onChange={(event) => change("postcode", event.target.value || null)}
-          required={value.location === "uk"}
-        />
-      </label>
+      <div>
+        <label className={labelClass}>
+          <FormFieldLabel
+            required={value.location === "uk"}
+            optional={value.location !== "uk"}
+          >
+            {value.location === "uk" ? "Postcode" : "Postcode or postal code"}
+          </FormFieldLabel>
+          <Input
+            className={fieldClass}
+            aria-label={
+              value.location === "uk" ? "Postcode" : "Postcode or postal code"
+            }
+            value={value.postcode || ""}
+            onChange={(event) => change("postcode", event.target.value || null)}
+            onBlur={() => touch("postcode")}
+            aria-invalid={
+              value.location === "uk" &&
+              touched.postcode &&
+              !value.postcode?.trim()
+            }
+            aria-describedby={
+              value.location === "uk" &&
+              touched.postcode &&
+              !value.postcode?.trim()
+                ? "postcode-error"
+                : undefined
+            }
+            required={value.location === "uk"}
+          />
+        </label>
+        <FormFieldError id="postcode-error">
+          {value.location === "uk" &&
+          touched.postcode &&
+          !value.postcode?.trim()
+            ? "Enter a postcode."
+            : undefined}
+        </FormFieldError>
+      </div>
       {value.location === "uk" && (
         <label className={labelClass}>
-          Tenure (optional)
+          <FormFieldLabel optional>Tenure</FormFieldLabel>
           <select
             className={selectClass}
             value={value.tenure || ""}
@@ -309,11 +415,21 @@ export function MortgageFields({
   onChange: (value: MortgageInput) => void;
   onAnswer: (value: boolean) => void;
 }) {
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const touch = (field: string) =>
+    setTouched((current) => ({ ...current, [field]: true }));
+  const invalidYear =
+    value.dealEndYear !== null &&
+    (!Number.isInteger(value.dealEndYear) ||
+      value.dealEndYear < 1900 ||
+      value.dealEndYear > 2200);
   return (
     <div className="space-y-6">
       <fieldset>
-        <legend className="text-app-foreground text-sm font-medium">
-          Is there a mortgage on the property?
+        <legend className="text-app-foreground text-sm font-semibold">
+          <FormFieldLabel required>
+            Is there a mortgage on the property?
+          </FormFieldLabel>
         </legend>
         <div className="mt-3 flex gap-3">
           {([true, false] as const).map((choice) => (
@@ -342,7 +458,7 @@ export function MortgageFields({
       {answered && value.hasMortgage && (
         <div className="grid gap-5 sm:grid-cols-2">
           <label className={labelClass}>
-            Lender (optional)
+            <FormFieldLabel optional>Lender</FormFieldLabel>
             <Input
               className={fieldClass}
               list="property-lenders"
@@ -361,28 +477,43 @@ export function MortgageFields({
               <option value="Santander" />
             </datalist>
           </label>
-          <label className={labelClass}>
-            Mortgage repayment type
-            <select
-              className={selectClass}
-              value={value.repaymentType || ""}
-              onChange={(event) =>
-                onChange({
-                  ...value,
-                  repaymentType:
-                    (event.target.value as MortgageInput["repaymentType"]) ||
-                    null,
-                })
-              }
-            >
-              <option value="">Select repayment type</option>
-              <option value="interest_only">Interest-only</option>
-              <option value="capital_repayment">Capital repayment</option>
-              <option value="part_and_part">
-                Part repayment and part interest-only
-              </option>
-            </select>
-          </label>
+          <div>
+            <label className={labelClass}>
+              <FormFieldLabel required>Mortgage repayment type</FormFieldLabel>
+              <select
+                className={selectClass}
+                required
+                aria-invalid={touched.repaymentType && !value.repaymentType}
+                aria-describedby={
+                  touched.repaymentType && !value.repaymentType
+                    ? "repayment-type-error"
+                    : undefined
+                }
+                onBlur={() => touch("repaymentType")}
+                value={value.repaymentType || ""}
+                onChange={(event) =>
+                  onChange({
+                    ...value,
+                    repaymentType:
+                      (event.target.value as MortgageInput["repaymentType"]) ||
+                      null,
+                  })
+                }
+              >
+                <option value="">Select repayment type</option>
+                <option value="interest_only">Interest-only</option>
+                <option value="capital_repayment">Capital repayment</option>
+                <option value="part_and_part">
+                  Part repayment and part interest-only
+                </option>
+              </select>
+            </label>
+            <FormFieldError id="repayment-type-error">
+              {touched.repaymentType && !value.repaymentType
+                ? "Select a repayment type."
+                : undefined}
+            </FormFieldError>
+          </div>
           {value.repaymentType && value.repaymentType !== "interest_only" && (
             <div className="bg-app-subtle rounded-lg p-4 text-sm sm:col-span-2">
               <p className="font-medium">Recording mortgage interest</p>
@@ -396,56 +527,109 @@ export function MortgageFields({
           )}
           <div className="sm:col-span-2">
             <p className={labelClass}>
-              Current mortgage deal end date (optional)
+              <FormFieldLabel optional>
+                Current mortgage deal end date
+              </FormFieldLabel>
             </p>
             <p className="text-app-secondary mt-1 text-xs">
               Add the date your current mortgage deal ends to help you keep
               track of future remortgaging opportunities.
             </p>
             <div className="mt-2 flex gap-3">
-              <label className="text-app-secondary text-xs">
-                Month
-                <select
-                  className={selectClass}
-                  value={value.dealEndMonth || ""}
-                  onChange={(event) =>
-                    onChange({
-                      ...value,
-                      dealEndMonth: event.target.value
-                        ? Number(event.target.value)
-                        : null,
-                    })
-                  }
-                >
-                  <option value="">Month</option>
-                  {Array.from({ length: 12 }, (_, index) => (
-                    <option key={index + 1} value={index + 1}>
-                      {new Intl.DateTimeFormat("en-GB", {
-                        month: "long",
-                      }).format(new Date(2027, index, 1))}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-app-secondary text-xs">
-                Year
-                <Input
-                  className={fieldClass}
-                  type="number"
-                  min="1900"
-                  max="2200"
-                  value={value.dealEndYear || ""}
-                  onChange={(event) =>
-                    onChange({
-                      ...value,
-                      dealEndYear: event.target.value
-                        ? Number(event.target.value)
-                        : null,
-                    })
-                  }
-                  placeholder="Year"
-                />
-              </label>
+              <div>
+                <label className="block">
+                  <FormFieldLabel required={!!value.dealEndYear}>
+                    Month
+                  </FormFieldLabel>
+                  <select
+                    className={selectClass}
+                    required={!!value.dealEndYear}
+                    aria-invalid={
+                      !!value.dealEndYear &&
+                      touched.dealEndMonth &&
+                      !value.dealEndMonth
+                    }
+                    aria-describedby={
+                      !!value.dealEndYear &&
+                      touched.dealEndMonth &&
+                      !value.dealEndMonth
+                        ? "deal-month-error"
+                        : undefined
+                    }
+                    onBlur={() => touch("dealEndMonth")}
+                    value={value.dealEndMonth || ""}
+                    onChange={(event) =>
+                      onChange({
+                        ...value,
+                        dealEndMonth: event.target.value
+                          ? Number(event.target.value)
+                          : null,
+                      })
+                    }
+                  >
+                    <option value="">Month</option>
+                    {Array.from({ length: 12 }, (_, index) => (
+                      <option key={index + 1} value={index + 1}>
+                        {new Intl.DateTimeFormat("en-GB", {
+                          month: "long",
+                        }).format(new Date(2027, index, 1))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <FormFieldError id="deal-month-error">
+                  {!!value.dealEndYear &&
+                  touched.dealEndMonth &&
+                  !value.dealEndMonth
+                    ? "Select a month."
+                    : undefined}
+                </FormFieldError>
+              </div>
+              <div>
+                <label className="block">
+                  <FormFieldLabel required={!!value.dealEndMonth}>
+                    Year
+                  </FormFieldLabel>
+                  <Input
+                    className={fieldClass}
+                    type="number"
+                    required={!!value.dealEndMonth}
+                    aria-invalid={
+                      touched.dealEndYear &&
+                      ((!!value.dealEndMonth && !value.dealEndYear) ||
+                        invalidYear)
+                    }
+                    aria-describedby={
+                      touched.dealEndYear &&
+                      ((!!value.dealEndMonth && !value.dealEndYear) ||
+                        invalidYear)
+                        ? "deal-year-error"
+                        : undefined
+                    }
+                    onBlur={() => touch("dealEndYear")}
+                    min="1900"
+                    max="2200"
+                    value={value.dealEndYear || ""}
+                    onChange={(event) =>
+                      onChange({
+                        ...value,
+                        dealEndYear: event.target.value
+                          ? Number(event.target.value)
+                          : null,
+                      })
+                    }
+                    placeholder="Year"
+                  />
+                </label>
+                <FormFieldError id="deal-year-error">
+                  {touched.dealEndYear &&
+                  ((!!value.dealEndMonth && !value.dealEndYear) || invalidYear)
+                    ? invalidYear
+                      ? "Enter a year between 1900 and 2200."
+                      : "Enter a year."
+                    : undefined}
+                </FormFieldError>
+              </div>
             </div>
           </div>
         </div>
