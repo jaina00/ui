@@ -28,17 +28,22 @@ import {
   allocationUnits,
   equalShares,
   formatPercentage,
+  formatUkDate,
   ownerName,
 } from "./property-formatting";
 import {
   createOwner,
   createOwnershipStructure,
+  createOwnershipVersion,
   getOwnershipStructure,
+  listAllProperties,
   listOwners,
   listOwnershipStructures,
+  renameOwnershipStructure,
   type ManagedOwner,
   type ManagedOwnerInput,
   type OwnershipStructure,
+  type OwnershipStructureShare,
 } from "./api";
 
 const base = "/properties/ownership";
@@ -60,8 +65,12 @@ function AccessMessage() {
   );
 }
 
-function StructureShares({ structure }: { structure: OwnershipStructure }) {
-  const shares = [...structure.shares].sort(
+export function StructureShares({
+  shares: inputShares,
+}: {
+  shares: OwnershipStructure["shares"];
+}) {
+  const shares = [...inputShares].sort(
     (a, b) =>
       a.ownerDisplayName.localeCompare(b.ownerDisplayName, "en-GB", {
         sensitivity: "base",
@@ -197,9 +206,9 @@ export function OwnershipPage() {
                   <h3 className="font-semibold">{structure.name}</h3>
                   <div className="mt-4">
                     <p className="text-app-secondary mb-2 text-xs">
-                      Income and expense split
+                      Income &amp; expense split
                     </p>
-                    <StructureShares structure={structure} />
+                    <StructureShares shares={structure.shares} />
                   </div>
                   <div className="border-app-border mt-4 flex items-center justify-between gap-3 border-t pt-4 text-sm">
                     <span className="text-app-secondary">
@@ -228,6 +237,7 @@ export function OwnershipPage() {
 
 export function OwnershipDetailPage({ id }: { id: string }) {
   const workspace = useWorkspaceSelection();
+  const [editing, setEditing] = useState(false);
   const { data, isPending, error } = useQuery({
     queryKey: ["ownership-structure", workspace?.id, id],
     queryFn: () => getOwnershipStructure(workspace!.id, id),
@@ -255,40 +265,112 @@ export function OwnershipDetailPage({ id }: { id: string }) {
             {data.assignedPropertyCount === 1 ? "property" : "properties"}{" "}
             currently assigned
           </p>
-          <div className="border-app-border mt-7 overflow-x-auto rounded-xl border">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-app-subtle text-app-secondary">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">Owner</th>
-                  <th className="px-4 py-3 font-semibold">Ownership</th>
-                  <th className="px-4 py-3 font-semibold">
-                    Income and expense split
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.shares.map((share) => (
-                  <tr
-                    key={share.propertyOwnerId}
-                    className="border-app-border border-t"
-                  >
-                    <td className="px-4 py-3">{share.ownerDisplayName}</td>
-                    <td className="px-4 py-3">
-                      {share.ownershipPercentage === null
-                        ? "—"
-                        : `${formatPercentage(share.ownershipPercentage)}%`}
-                    </td>
-                    <td className="px-4 py-3">
-                      {formatPercentage(share.incomeExpensePercentage)}%
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {editing ? (
+            <CreateOwnershipPage
+              key={data.versionId}
+              inline
+              existing={data}
+              onCancel={() => setEditing(false)}
+              onUpdated={() => setEditing(false)}
+            />
+          ) : (
+            <>
+              <Button className="mt-5" onClick={() => setEditing(true)}>
+                Edit ownership structure
+              </Button>
+              <section className="mt-7">
+                <h2 className="text-lg font-medium">Latest structure shares</h2>
+                <p className="text-app-secondary mt-1 text-sm">
+                  Properties keep the shares from the version assigned to them.
+                </p>
+                <SharesTable shares={data.shares} />
+              </section>
+              <section className="mt-8">
+                <h2 className="text-lg font-medium">Associated properties</h2>
+                {!Array.isArray(data.associatedProperties) ? (
+                  <p role="alert" className="text-destructive mt-3 text-sm">
+                    Unable to load associated properties. Please try again.
+                  </p>
+                ) : data.associatedProperties.length === 0 ? (
+                  <p className="text-app-secondary mt-3 text-sm">
+                    No properties currently assigned
+                  </p>
+                ) : (
+                  <ul className="border-app-border mt-3 divide-y rounded-xl border">
+                    {data.associatedProperties.map((property) => (
+                      <li key={property.propertyId} className="px-4 py-3">
+                        <Link
+                          href={`/properties/${property.propertyId}`}
+                          className="text-app-accent text-sm font-medium hover:underline"
+                        >
+                          {[
+                            property.addressLine1,
+                            property.addressLine2,
+                            property.townCity,
+                            property.countyRegion,
+                            property.postcode,
+                            property.country,
+                          ]
+                            .filter(Boolean)
+                            .join(", ")}
+                        </Link>
+                        <p className="text-app-secondary mt-1 text-sm">
+                          Effective from {formatUkDate(property.effectiveFrom)}
+                        </p>
+                        {property.versionId !== data.versionId && (
+                          <div className="mt-3">
+                            <p className="text-app-secondary text-sm">
+                              Shares applied to this property
+                            </p>
+                            <SharesTable shares={property.shares} />
+                          </div>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
         </>
       )}
     </main>
+  );
+}
+
+function SharesTable({ shares }: { shares: OwnershipStructureShare[] }) {
+  return (
+    <div className="border-app-border mt-3 overflow-x-auto rounded-xl border">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-app-subtle text-app-secondary">
+          <tr>
+            <th className="px-4 py-3 font-semibold">Owner</th>
+            <th className="px-4 py-3 font-semibold">Ownership</th>
+            <th className="px-4 py-3 font-semibold">
+              Income &amp; expense split
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {shares.map((share) => (
+            <tr
+              key={share.propertyOwnerId}
+              className="border-app-border border-t"
+            >
+              <td className="px-4 py-3">{share.ownerDisplayName}</td>
+              <td className="px-4 py-3">
+                {share.ownershipPercentage === null
+                  ? "—"
+                  : `${formatPercentage(share.ownershipPercentage)}%`}
+              </td>
+              <td className="px-4 py-3">
+                {formatPercentage(share.incomeExpensePercentage)}%
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -314,6 +396,28 @@ function displayTotal(units: number | null): string {
   return units === null
     ? "Invalid"
     : `${formatPercentage((units / 10000).toFixed(4))}%`;
+}
+
+function sharesChanged(
+  shares: DraftShare[],
+  existing: OwnershipStructure,
+): boolean {
+  if (shares.length !== existing.shares.length) return true;
+  const original = new Map(
+    existing.shares.map((share) => [share.propertyOwnerId, share]),
+  );
+  return shares.some((share) => {
+    const previous = original.get(share.ownerId);
+    return (
+      !previous ||
+      allocationUnits(share.split) !==
+        allocationUnits(previous.incomeExpensePercentage) ||
+      (share.ownership.trim() ? allocationUnits(share.ownership) : null) !==
+        (previous.ownershipPercentage === null
+          ? null
+          : allocationUnits(previous.ownershipPercentage))
+    );
+  });
 }
 
 function OwnerPicker({
@@ -724,18 +828,34 @@ export function CreateOwnershipPage({
   inline = false,
   onCreated,
   onCancel,
+  existing,
+  onUpdated,
 }: {
   inline?: boolean;
   onCreated?: (structure: OwnershipStructure) => void;
   onCancel?: () => void;
+  existing?: OwnershipStructure;
+  onUpdated?: () => void;
 } = {}) {
   const workspace = useWorkspaceSelection();
   const workspaceId = workspace?.id;
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(existing?.name ?? "");
   const [nameTouched, setNameTouched] = useState(false);
-  const [shares, setShares] = useState<DraftShare[]>([initialShare()]);
+  const [shares, setShares] = useState<DraftShare[]>(
+    existing
+      ? existing.shares.map((share, key) => ({
+          key,
+          ownerId: share.propertyOwnerId,
+          ownership:
+            share.ownershipPercentage === null
+              ? ""
+              : formatPercentage(share.ownershipPercentage),
+          split: formatPercentage(share.incomeExpensePercentage),
+        }))
+      : [initialShare()],
+  );
   const [rowTouched, setRowTouched] = useState<
     Record<number, { owner?: boolean; ownership?: boolean; split?: boolean }>
   >({});
@@ -760,9 +880,19 @@ export function CreateOwnershipPage({
         : "Enter a valid ownership percentage."
       : undefined;
   };
-  const [splitCustomised, setSplitCustomised] = useState(false);
-  const [ownershipCustomised, setOwnershipCustomised] = useState(false);
-  const [nextKey, setNextKey] = useState(1);
+  const [splitCustomised, setSplitCustomised] = useState(!!existing);
+  const [ownershipCustomised, setOwnershipCustomised] = useState(!!existing);
+  const [nextKey, setNextKey] = useState(existing?.shares.length ?? 1);
+  const [selectedPropertyIds, setSelectedPropertyIds] = useState<string[]>([]);
+  const [effectiveFrom, setEffectiveFrom] = useState("");
+  const propertyQuery = useQuery({
+    queryKey: ["properties", workspaceId],
+    queryFn: () => listAllProperties(workspaceId!),
+    enabled: !!existing && !!workspaceId,
+  });
+  const associatedProperties = (propertyQuery.data?.properties ?? []).filter(
+    (property) => property.currentOwnershipStructure?.id === existing?.id,
+  );
   const [showOwnerDialog, setShowOwnerDialog] = useState(false);
   const [ownerTargetKey, setOwnerTargetKey] = useState<number | null>(null);
   const [guidanceOpen, setGuidanceOpen] = useState(false);
@@ -786,33 +916,62 @@ export function CreateOwnershipPage({
   const ownershipTotal = ownershipProvided
     ? total(shares.map((share) => share.ownership))
     : null;
+  const nameChanged = !!existing && name.trim() !== existing.name;
+  const allocationChanged = !!existing && sharesChanged(shares, existing);
   const valid =
     !!name.trim() &&
     shares.every((share) => share.ownerId) &&
     selected.size === shares.length &&
     splitTotal === 1_000_000 &&
-    (!ownershipProvided || ownershipTotal === 1_000_000);
+    (!ownershipProvided || ownershipTotal === 1_000_000) &&
+    (!existing ||
+      ((nameChanged || allocationChanged) &&
+        (!allocationChanged ||
+          (propertyQuery.isSuccess &&
+            (selectedPropertyIds.length === 0 || !!effectiveFrom)))));
   const mutation = useMutation({
     mutationKey: ["workspace-write", workspaceId],
-    mutationFn: () =>
-      createOwnershipStructure(workspaceId!, {
-        name: name.trim(),
-        shares: shares.map((share) => ({
-          ownerId: share.ownerId,
-          ownershipPercentage: ownershipProvided ? share.ownership : null,
-          incomeExpensePercentage: share.split,
-        })),
-      }),
-    onSuccess: async (structure) => {
+    mutationFn: () => {
+      const submittedShares = shares.map((share) => ({
+        ownerId: share.ownerId,
+        ownershipPercentage: ownershipProvided ? share.ownership : null,
+        incomeExpensePercentage: share.split,
+      }));
+      return existing
+        ? allocationChanged
+          ? createOwnershipVersion(workspaceId!, existing.id, {
+              name: nameChanged ? name.trim() : undefined,
+              shares: submittedShares,
+              apply: selectedPropertyIds.length
+                ? { propertyIds: selectedPropertyIds, effectiveFrom }
+                : undefined,
+            })
+          : renameOwnershipStructure(workspaceId!, existing.id, name.trim())
+        : createOwnershipStructure(workspaceId!, {
+            name: name.trim(),
+            shares: submittedShares,
+          });
+    },
+    onSuccess: async (result) => {
       await queryClient.invalidateQueries({
         queryKey: ["ownership-structures", workspaceId],
       });
-      if (onCreated) onCreated(structure);
-      else router.push(`${base}/${structure.id}`);
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: ["ownership-structure", workspaceId, existing?.id],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["properties", workspaceId],
+        }),
+        queryClient.invalidateQueries({ queryKey: ["property", workspaceId] }),
+      ]);
+      if (existing) onUpdated?.();
+      else if (onCreated) onCreated(result as OwnershipStructure);
+      else router.push(`${base}/${result.id}`);
     },
     onError: () =>
       setError(
-        "We couldn't create this ownership structure. Please check the details and try again.",
+        "We couldn't save this ownership structure. Please check the details and try again.",
       ),
   });
   const update = (key: number, patch: Partial<DraftShare>) =>
@@ -930,9 +1089,12 @@ export function CreateOwnershipPage({
           </FormFieldError>
         </div>
         <section>
-          <h2 className="text-lg font-semibold">Owners and allocation</h2>
+          <h2 className="text-lg font-semibold">
+            Owners and income &amp; expense split
+          </h2>
           <p className="text-app-secondary mt-1 text-sm">
-            Select owners and specify their income and expense split.
+            Select owners and specify how rental income and expenses are shared
+            between them.
           </p>
           <div className="border-app-border mt-3 rounded-xl border">
             <div className="bg-app-subtle text-app-secondary border-app-border hidden grid-cols-[minmax(0,1fr)_9rem_11rem_2.5rem] gap-3 border-b px-3 py-2 text-xs font-semibold sm:grid">
@@ -1088,7 +1250,7 @@ export function CreateOwnershipPage({
                 omitted={!ownershipProvided}
               />
               <PercentageTotal
-                label="Income and expense split total"
+                label="Income & expense split total"
                 units={splitTotal}
               />
             </div>
@@ -1223,6 +1385,64 @@ export function CreateOwnershipPage({
             .
           </p>
         </section>
+        {existing && allocationChanged && (
+          <section className="space-y-3">
+            <h3 className="text-base font-semibold">Apply to properties</h3>
+            <p className="text-app-secondary text-sm">
+              Select the properties that should use these changes. None are
+              selected automatically.
+            </p>
+            {propertyQuery.isPending ? (
+              <p role="status" className="text-app-secondary text-sm">
+                Loading associated properties…
+              </p>
+            ) : propertyQuery.isError ? (
+              <p role="alert" className="text-destructive text-sm">
+                Unable to load associated properties.
+              </p>
+            ) : associatedProperties.length === 0 ? (
+              <p className="text-app-secondary text-sm">
+                No properties currently use this structure.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {associatedProperties.map((property) => (
+                  <label
+                    key={property.id}
+                    className="flex items-center gap-3 text-sm"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedPropertyIds.includes(property.id)}
+                      onChange={(event) =>
+                        setSelectedPropertyIds((current) =>
+                          event.target.checked
+                            ? [...current, property.id]
+                            : current.filter((id) => id !== property.id),
+                        )
+                      }
+                    />
+                    {property.addressLine1}
+                    {property.postcode ? `, ${property.postcode}` : ""}
+                  </label>
+                ))}
+              </div>
+            )}
+            {selectedPropertyIds.length > 0 && (
+              <label className="block text-sm font-semibold">
+                Effective date <span className="text-destructive">*</span>
+                <Input
+                  type="date"
+                  required
+                  aria-required="true"
+                  className="mt-1.5 h-10 max-w-xs"
+                  value={effectiveFrom}
+                  onChange={(event) => setEffectiveFrom(event.target.value)}
+                />
+              </label>
+            )}
+          </section>
+        )}
         {error && (
           <p role="alert" className="text-destructive text-sm">
             {error}
@@ -1253,7 +1473,11 @@ export function CreateOwnershipPage({
             className="h-10 px-4"
             disabled={!valid || mutation.isPending}
           >
-            {mutation.isPending ? "Creating…" : "Create ownership structure"}
+            {mutation.isPending
+              ? "Saving…"
+              : existing
+                ? "Save ownership changes"
+                : "Create ownership structure"}
           </Button>
         </div>
       </form>

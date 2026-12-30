@@ -4,6 +4,7 @@ import {
   equalShares,
   formatPercentage,
   formatUkDate,
+  formatUkTimestamp,
 } from "./property-formatting";
 
 describe("property allocation inputs", () => {
@@ -26,6 +27,7 @@ describe("property allocation inputs", () => {
 
   it("uses decimal units without floating point totals", () => {
     expect(allocationUnits("33.33")).toBe(333300);
+    expect(allocationUnits("33.3333")).toBe(333333);
     expect(allocationUnits("33.33333")).toBeNull();
     expect(allocationUnits("-1")).toBeNull();
   });
@@ -33,6 +35,14 @@ describe("property allocation inputs", () => {
   it("displays ISO dates and stored decimals clearly", () => {
     expect(formatUkDate("2021-04-21")).toBe("21 April 2021");
     expect(formatPercentage("100.0000")).toBe("100");
+    expect(formatPercentage("80.0000")).toBe("80");
     expect(formatPercentage("33.3300")).toBe("33.33");
+    expect(formatPercentage("33.3333")).toBe("33.3333");
+  });
+
+  it("shows correction audit times on the UK calendar date", () => {
+    expect(formatUkTimestamp("2026-06-01T23:30:00Z")).toBe(
+      "2 June 2026 at 00:30",
+    );
   });
 });

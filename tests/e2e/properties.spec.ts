@@ -140,6 +140,35 @@ test("registration submits a selected structure and existing shared mortgage", a
       }),
     }),
   );
+  await page.route(
+    `**/api/properties/${propertyId}/ownership-assignments`,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([
+          {
+            id: "assignment-1",
+            propertyId,
+            structureId,
+            structureName: "Family split",
+            versionId,
+            effectiveFrom: "2021-04-21",
+            effectiveTo: null,
+            shares: structure.shares,
+          },
+        ]),
+      }),
+  );
+  await page.route(
+    `**/api/properties/${propertyId}/ownership-corrections`,
+    (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: "[]",
+      }),
+  );
   await propertyDetails(page);
   await page
     .getByRole("combobox", { name: /Ownership structure/ })
@@ -154,17 +183,152 @@ test("registration submits a selected structure and existing shared mortgage", a
   await page.getByRole("button", { name: "Add property" }).click();
   await expect(page.getByText("Property added successfully.")).toBeVisible();
   await page.getByRole("tab", { name: "Ownership" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Family split" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/Alex Smith · 100% income and expenses/),
-  ).toBeVisible();
+  const ownership = page
+    .getByRole("heading", { name: "Current ownership" })
+    .locator("..");
+  await expect(ownership.getByText("Family split")).toBeVisible();
+  await expect(ownership.getByText("Alex Smith")).toBeVisible();
+  await expect(ownership.getByText("100%")).toBeVisible();
   expect(submitted).toMatchObject({
     assignment: { versionId, effectiveFrom: "2021-04-21" },
     mortgage: { hasMortgage: true, existingMortgageId: mortgageId },
   });
   expect(submitted).not.toHaveProperty("allocation");
+});
+
+test("a second property registration starts with a fresh wizard and retry key", async ({
+  page,
+}) => {
+  await account(page);
+  await page.route("**/api/properties/ownership-structures", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([structure]),
+    }),
+  );
+  await page.route("**/api/mortgages", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([mortgage]),
+    }),
+  );
+  let firstRegistrationKey = "";
+  await page.route("**/api/properties", (route) => {
+    if (route.request().method() === "POST") {
+      firstRegistrationKey = route.request().postDataJSON().registrationKey;
+      return route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({ id: propertyId }),
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ properties: [], total: 0 }),
+    });
+  });
+  await page.route(`**/api/properties/${propertyId}`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        property: {
+          id: propertyId,
+          location: "uk",
+          jurisdiction: "england_wales",
+          country: null,
+          name: null,
+          addressLine1: "1 High Street",
+          addressLine2: null,
+          townCity: "London",
+          countyRegion: null,
+          postcode: "SW1A 1AA",
+          propertyType: "residential",
+          tenure: null,
+          createdAt: "2026-01-01",
+        },
+        currentOwnership: null,
+        mortgages: [],
+      }),
+    }),
+  );
+
+  await propertyDetails(page);
+  await page
+    .getByRole("combobox", { name: /Ownership structure/ })
+    .selectOption(versionId);
+  await page.getByLabel(/Effective ownership start date/).fill("2021-04-21");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Yes").check();
+  await page.getByLabel("Link to an existing mortgage").check();
+  await page.getByRole("button", { name: /10 High Street/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Review" })).toBeVisible();
+  await page.getByRole("button", { name: "Add property" }).click();
+  await expect(page.getByText("Property added successfully.")).toBeVisible();
+  expect(firstRegistrationKey).toBeTruthy();
+  const draftKey = `property-registration-draft:${workspaceId}`;
+  expect(
+    await page.evaluate((key) => sessionStorage.getItem(key), draftKey),
+  ).toBeNull();
+
+  await page.getByRole("link", { name: "Property portfolio" }).click();
+  await page.getByRole("link", { name: "Add property" }).first().click();
+  await expect(
+    page.getByRole("heading", { name: "Property details" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Address line 1")).toHaveValue("");
+  await expect(page.getByLabel(/^Postcode/)).toHaveValue("");
+  await expect(page.getByLabel("Jurisdiction")).toHaveValue("");
+
+  await page.getByLabel("Jurisdiction").selectOption("england_wales");
+  await page.getByLabel("Address line 1").fill("2 High Street");
+  await page.getByLabel(/^Postcode/).fill("SW1A 1AB");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) =>
+          JSON.parse(sessionStorage.getItem(key) || "null")?.input?.details
+            ?.addressLine1 ?? null,
+        draftKey,
+      ),
+    )
+    .toBe("2 High Street");
+  const nextDraft = await page.evaluate(
+    (key) => JSON.parse(sessionStorage.getItem(key) || "null"),
+    draftKey,
+  );
+  expect(nextDraft.input.registrationKey).not.toBe(firstRegistrationKey);
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(
+    page.getByRole("combobox", { name: /Ownership structure/ }),
+  ).toHaveValue("");
+  await expect(page.getByLabel(/Effective ownership start date/)).toHaveValue(
+    "",
+  );
+  await page
+    .getByRole("combobox", { name: /Ownership structure/ })
+    .selectOption(versionId);
+  await page.getByLabel(/Effective ownership start date/).fill("2021-04-21");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByLabel("Yes")).not.toBeChecked();
+  await expect(page.getByRole("radio", { name: "No" })).not.toBeChecked();
+  await page.getByLabel("Yes").check();
+  await expect(page.getByLabel("Add a new mortgage")).toBeChecked();
+  await expect(
+    page.getByRole("textbox", { name: "Lender (Optional)" }),
+  ).toHaveValue("");
+
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Property portfolio" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate((key) => sessionStorage.getItem(key), draftKey),
+  ).toBeNull();
 });
 
 test("inline structure creation selects its returned version", async ({
@@ -325,7 +489,7 @@ test("mortgage pages show shared links and keep the property ownership visible",
 
 test("all properties shows and filters current structures with a focus tooltip", async ({
   page,
-}) => {
+}, testInfo) => {
   await account(page);
   const longName =
     "A very long ownership structure name for several family properties";
@@ -364,6 +528,17 @@ test("all properties shows and filters current structures with a focus tooltip",
   const structureLink = page.getByRole("link", { name: longName });
   await expect(structureLink).toBeVisible();
   await expect(structureLink).toHaveCSS("text-overflow", "ellipsis");
+  await expect
+    .poll(() =>
+      structureLink.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      ),
+    )
+    .toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath("all-properties-desktop.png"),
+    fullPage: true,
+  });
   await structureLink.hover();
   await expect(page.getByRole("tooltip")).toContainText(longName);
   await page.mouse.move(0, 0);
@@ -379,10 +554,16 @@ test("all properties shows and filters current structures with a focus tooltip",
     element.scrollLeft = element.scrollWidth;
   });
   await expect(structureLink).toBeInViewport();
+  await page.screenshot({
+    path: testInfo.outputPath("all-properties-mobile.png"),
+    fullPage: true,
+  });
   await expect(page.getByRole("cell", { name: "Not assigned" })).toBeVisible();
   await page
     .getByRole("combobox", { name: /Ownership structure/ })
     .selectOption(structureId);
   await expect(page.getByText("Oak House")).toBeVisible();
   await expect(page.getByText("Pine House")).toHaveCount(0);
+  await structureLink.click();
+  await expect(page).toHaveURL(`/properties/ownership/${structureId}`);
 });

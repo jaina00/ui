@@ -8,7 +8,7 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getProperty, updatePropertyDetails, type PropertyRecord } from "./api";
 import { DetailsFields, detailsValidationMessage } from "./property-forms";
-import { formatPercentage, formatUkDate } from "./property-formatting";
+import { PropertyOwnership } from "./property-ownership";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 
 type Tab = "overview" | "ownership" | "mortgage";
@@ -211,41 +211,10 @@ export function PropertyDetail({ id }: { id: string }) {
             </dl>
           ))}
         {tab === "ownership" && (
-          <div className="space-y-6">
-            {record.currentOwnership ? (
-              <div>
-                <h2 className="text-app-foreground text-base font-medium">
-                  {record.currentOwnership.structureName}
-                </h2>
-                <p className="text-app-secondary mt-2 text-sm">
-                  Effective from{" "}
-                  {formatUkDate(record.currentOwnership.effectiveFrom)}
-                </p>
-                <ul className="mt-4 space-y-2 text-sm">
-                  {record.currentOwnership.shares.map((share) => (
-                    <li key={share.propertyOwnerId}>
-                      {share.ownerDisplayName} ·{" "}
-                      {formatPercentage(share.incomeExpensePercentage)}% income
-                      and expenses
-                      {share.ownershipPercentage !== null
-                        ? ` · ${formatPercentage(share.ownershipPercentage)}% ownership`
-                        : ""}
-                    </li>
-                  ))}
-                </ul>
-                <Link
-                  className="text-app-accent mt-4 inline-block text-sm"
-                  href={`/properties/ownership/${record.currentOwnership.structureId}`}
-                >
-                  View ownership structure
-                </Link>
-              </div>
-            ) : (
-              <p className="text-app-secondary text-sm">
-                No current ownership assignment.
-              </p>
-            )}
-          </div>
+          <PropertyOwnership
+            propertyId={id}
+            current={record.currentOwnership}
+          />
         )}
         {tab === "mortgage" &&
           (record.mortgages.length === 0 ? (

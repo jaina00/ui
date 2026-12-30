@@ -85,6 +85,24 @@ describe("authenticated dashboard layout", () => {
     vi.unstubAllGlobals();
   });
 
+  it("uses the current browser URL when an unauthorised event occurs", () => {
+    render(<AuthSessionRedirect />);
+    router.pathname = "/stale-route";
+    window.history.replaceState(
+      null,
+      "",
+      "/properties/mortgages/42?tab=details",
+    );
+    act(() => window.dispatchEvent(new Event("auth:unauthorized")));
+    expect(router.replace).toHaveBeenCalledWith(
+      "/login?returnTo=%2Fproperties%2Fmortgages%2F42%3Ftab%3Ddetails",
+    );
+    router.replace.mockClear();
+    window.history.replaceState(null, "", "/login");
+    act(() => window.dispatchEvent(new Event("auth:unauthorized")));
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
   it("waits for /me before rendering protected pages", async () => {
     let resolveResponse!: (response: Response) => void;
     vi.stubGlobal(

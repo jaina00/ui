@@ -22,6 +22,17 @@ export function formatUkDate(value: string): string {
   }).format(new Date(`${value}T12:00:00Z`));
 }
 
+export function formatUkTimestamp(value: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/London",
+  }).format(new Date(value));
+}
+
 export function formatPercentage(value: string): string {
   return value.includes(".")
     ? value.replace(/0+$/, "").replace(/\.$/, "")

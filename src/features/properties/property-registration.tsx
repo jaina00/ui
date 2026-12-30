@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import {
   type RegisterPropertyInput,
   type OwnershipStructure,
 } from "./api";
-import { formatUkDate, ukToday } from "./property-formatting";
+import { formatPercentage, formatUkDate, ukToday } from "./property-formatting";
 import { CreateOwnershipPage } from "./ownership-pages";
 import {
   DetailsFields,
@@ -29,6 +29,12 @@ import {
 const steps = ["Property details", "Ownership", "Mortgage", "Review"] as const;
 const title = (value: string) =>
   value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
+const newRegistrationInput = (): RegisterPropertyInput => ({
+  registrationKey: crypto.randomUUID(),
+  details: emptyDetails,
+  assignment: { versionId: "", effectiveFrom: "" },
+  mortgage: emptyMortgage,
+});
 
 export function registrationErrorMessage(cause: Error | null): string | null {
   if (!cause) return null;
@@ -44,16 +50,15 @@ export function registrationErrorMessage(cause: Error | null): string | null {
 export function PropertyRegistration() {
   const workspace = useWorkspaceSelection();
   const workspaceId = workspace?.id;
-  const draftKey = `property-registration-draft:${workspace?.id ?? "unselected"}`;
+  const draftKey = workspaceId
+    ? `property-registration-draft:${workspaceId}`
+    : null;
   const router = useRouter();
   const queryClient = useQueryClient();
   const [step, setStep] = useState(0);
-  const [input, setInput] = useState<RegisterPropertyInput>(() => ({
-    registrationKey: crypto.randomUUID(),
-    details: emptyDetails,
-    assignment: { versionId: "", effectiveFrom: "" },
-    mortgage: emptyMortgage,
-  }));
+  const [input, setInput] = useState(newRegistrationInput);
+  const [hydratedKey, setHydratedKey] = useState<string | null>(null);
+  const journeyFinished = useRef(false);
   const [mortgageAnswered, setMortgageAnswered] = useState(false);
   const [creatingStructure, setCreatingStructure] = useState(false);
   const [ownershipTouched, setOwnershipTouched] = useState({
@@ -74,37 +79,84 @@ export function PropertyRegistration() {
   const selectedStructure = structures.find(
     (structure) => structure.versionId === input.assignment.versionId,
   );
+  // Next.js can preserve this page while another route is visible. A completed
+  // journey must not write its reset form back to sessionStorage until reopened.
+  useLayoutEffect(() => {
+    journeyFinished.current = false;
+  }, []);
   useEffect(() => {
+    if (!draftKey) return;
+    let active = true;
+    let draft: {
+      input: RegisterPropertyInput;
+      step: number;
+      mortgageAnswered: boolean;
+    } | null = null;
     try {
       const saved = sessionStorage.getItem(draftKey);
       if (saved) {
-        const draft = JSON.parse(saved) as {
+        const parsed = JSON.parse(saved) as {
           input: RegisterPropertyInput;
           step: number;
           mortgageAnswered: boolean;
         };
-        queueMicrotask(() => {
-          if (draft.input?.assignment) setInput(draft.input);
-          setStep(draft.step);
-          setMortgageAnswered(draft.mortgageAnswered);
-        });
+        if (
+          parsed.input?.registrationKey &&
+          parsed.input.assignment &&
+          parsed.input.details &&
+          parsed.input.mortgage &&
+          Number.isInteger(parsed.step) &&
+          parsed.step >= 0 &&
+          parsed.step < steps.length
+        ) {
+          draft = parsed;
+        } else {
+          sessionStorage.removeItem(draftKey);
+        }
       }
     } catch {
-      /* Invalid draft is discarded. */
+      sessionStorage.removeItem(draftKey);
     }
+    queueMicrotask(() => {
+      if (!active) return;
+      setInput(draft?.input ?? newRegistrationInput());
+      setStep(draft?.step ?? 0);
+      setMortgageAnswered(draft?.mortgageAnswered ?? false);
+      setCreatingStructure(false);
+      setOwnershipTouched({ structure: false, date: false });
+      setError("");
+      setHydratedKey(draftKey);
+    });
+    return () => {
+      active = false;
+    };
   }, [draftKey]);
   useEffect(() => {
+    if (!draftKey || hydratedKey !== draftKey || journeyFinished.current)
+      return;
     sessionStorage.setItem(
       draftKey,
       JSON.stringify({ input, step, mortgageAnswered }),
     );
-  }, [draftKey, input, step, mortgageAnswered]);
+  }, [draftKey, hydratedKey, input, step, mortgageAnswered]);
+  const finishJourney = () => {
+    journeyFinished.current = true;
+    if (draftKey) sessionStorage.removeItem(draftKey);
+    setHydratedKey(null);
+    setInput(newRegistrationInput());
+    setStep(0);
+    setMortgageAnswered(false);
+    setCreatingStructure(false);
+    setOwnershipTouched({ structure: false, date: false });
+    setError("");
+  };
   const create = useMutation({
     mutationKey: ["workspace-write", workspaceId],
     mutationFn: (input: Parameters<typeof registerProperty>[1]) =>
       registerProperty(workspaceId!, input),
     onSuccess: async ({ id }) => {
-      sessionStorage.removeItem(draftKey);
+      finishJourney();
+      create.reset();
       await queryClient.invalidateQueries({
         queryKey: ["properties", workspaceId],
       });
@@ -357,8 +409,9 @@ export function PropertyRegistration() {
               <p>{selectedStructure?.name || "Selected ownership structure"}</p>
               {selectedStructure?.shares.map((share) => (
                 <p key={share.propertyOwnerId} className="text-app-secondary">
-                  {share.ownerDisplayName}: {share.incomeExpensePercentage}%
-                  income and expenses
+                  {share.ownerDisplayName}:{" "}
+                  {formatPercentage(share.incomeExpensePercentage)}% income and
+                  expenses
                 </p>
               ))}
               <p className="text-app-secondary mt-2">
@@ -426,7 +479,10 @@ export function PropertyRegistration() {
             nativeButton={false}
             className="h-10 px-4"
             render={<Link href="/properties/portfolio" />}
-            onClick={() => sessionStorage.removeItem(draftKey)}
+            onClick={() => {
+              finishJourney();
+              create.reset();
+            }}
           >
             Cancel
           </Button>

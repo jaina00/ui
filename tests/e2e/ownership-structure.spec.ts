@@ -201,7 +201,7 @@ test("new owner modal shows inline errors after blur and disables invalid submis
 
 test("ownership structure form searches owners and keeps its draft through the example", async ({
   page,
-}) => {
+}, testInfo) => {
   const workspaceId = "11111111-1111-4111-8111-111111111111";
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({
@@ -262,6 +262,13 @@ test("ownership structure form searches owners and keeps its draft through the e
   await page
     .getByRole("combobox", { name: "Workspace" })
     .selectOption(workspaceId);
+  await expect(
+    page.getByRole("heading", { name: "Owners and income & expense split" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath("ownership-create.png"),
+    fullPage: true,
+  });
   await expect(
     page.getByRole("textbox", { name: "Structure name" }),
   ).toHaveValue("");

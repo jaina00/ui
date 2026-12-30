@@ -9,7 +9,11 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceSelectionContext } from "@/features/auth/dashboard-layout";
-import { CreateOwnershipPage, OwnershipPage } from "./ownership-pages";
+import {
+  CreateOwnershipPage,
+  OwnershipDetailPage,
+  OwnershipPage,
+} from "./ownership-pages";
 
 const push = vi.fn();
 vi.mock("next/navigation", () => ({
@@ -26,7 +30,7 @@ const workspace = {
 const owners = [
   {
     id: "owner-a",
-    ownerType: "individual",
+    ownerType: "individual" as const,
     firstName: "Alice",
     middleNames: null,
     lastName: "Brown",
@@ -73,6 +77,137 @@ describe("ownership management", () => {
     cleanup();
     vi.unstubAllGlobals();
     push.mockClear();
+  });
+
+  it("shows associated property dates and the shares actually assigned to older versions", async () => {
+    const latestShares = [
+      {
+        propertyOwnerId: "owner-a",
+        ownerDisplayName: "Alice Brown",
+        ownerType: "individual",
+        ownershipPercentage: "20.0000",
+        incomeExpensePercentage: "20.0000",
+      },
+      {
+        propertyOwnerId: "owner-b",
+        ownerDisplayName: "Bob Jones",
+        ownerType: "individual",
+        ownershipPercentage: "80.0000",
+        incomeExpensePercentage: "80.0000",
+      },
+    ];
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "structure-a",
+          name: "Family split",
+          versionId: "latest",
+          versionNumber: 2,
+          assignedPropertyCount: 2,
+          shares: latestShares,
+          associatedProperties: [
+            {
+              propertyId: "property-a",
+              addressLine1: "1 High Street",
+              addressLine2: null,
+              townCity: "London",
+              postcode: "SW1A 1AA",
+              effectiveFrom: "2014-12-01",
+              versionId: "earlier",
+              shares: latestShares.map((share) => ({
+                ...share,
+                ownershipPercentage: "50.0000",
+                incomeExpensePercentage: "50.0000",
+              })),
+            },
+            {
+              propertyId: "property-b",
+              addressLine1: "2 High Street",
+              addressLine2: null,
+              townCity: "London",
+              postcode: "SW1A 1AB",
+              effectiveFrom: "2021-04-21",
+              versionId: "latest",
+              shares: latestShares,
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    mount(<OwnershipDetailPage id="structure-a" />);
+    const section = (
+      await screen.findByRole("heading", { name: "Associated properties" })
+    ).closest("section")!;
+    expect(
+      within(section).getByRole("link", { name: /1 High Street/ }),
+    ).toHaveAttribute("href", "/properties/property-a");
+    expect(
+      within(section).getByText("Effective from 1 December 2014"),
+    ).toBeVisible();
+    expect(
+      within(section).getByText("Effective from 21 April 2021"),
+    ).toBeVisible();
+    expect(
+      within(section).getByText("Shares applied to this property"),
+    ).toBeVisible();
+    expect(within(section).getAllByText("50%")).toHaveLength(4);
+    expect(
+      screen.getByRole("heading", { name: "Latest structure shares" }),
+    ).toBeVisible();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an empty associated-properties state and blocks restricted members", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: "structure-a",
+          name: "Family",
+          versionId: "latest",
+          versionNumber: 1,
+          assignedPropertyCount: 0,
+          shares: [],
+          associatedProperties: [],
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    mount(<OwnershipDetailPage id="structure-a" />);
+    expect(
+      await screen.findByText("No properties currently assigned"),
+    ).toBeVisible();
+    cleanup();
+    fetchMock.mockClear();
+    mount(<OwnershipDetailPage id="structure-a" />, "restricted_access");
+    expect(screen.getByRole("alert")).toHaveTextContent("unavailable");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("shows an error instead of crashing when associated properties are absent", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            id: "structure-a",
+            name: "Family",
+            versionId: "latest",
+            versionNumber: 1,
+            assignedPropertyCount: 1,
+            shares: [],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    mount(<OwnershipDetailPage id="structure-a" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Unable to load associated properties. Please try again.",
+    );
+    expect(screen.queryByText("No properties currently assigned")).toBeNull();
   });
 
   it("lists current structure shares and counts using the selected workspace", async () => {
@@ -213,6 +348,66 @@ describe("ownership management", () => {
     mount(<OwnershipPage />, "restricted_access");
     expect(screen.getByRole("alert")).toHaveTextContent("unavailable");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("renames an existing structure without creating a version", async () => {
+    const existing = {
+      id: "structure-a",
+      name: "Family",
+      versionId: "version-a",
+      versionNumber: 1,
+      assignedPropertyCount: 0,
+      shares: [
+        {
+          propertyOwnerId: "owner-a",
+          ownerDisplayName: "Alice Brown",
+          ownerType: "individual" as const,
+          ownershipPercentage: "100.0000",
+          incomeExpensePercentage: "100.0000",
+        },
+      ],
+    };
+    const requests: Array<{ url: string; method: string; body?: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        requests.push({
+          url,
+          method: init?.method ?? "GET",
+          body: init?.body as string | undefined,
+        });
+        if (init?.method === "PATCH")
+          return new Response(
+            JSON.stringify({ ...existing, name: "New family" }),
+            { status: 200 },
+          );
+        if (url.endsWith("/owners"))
+          return new Response(JSON.stringify(owners));
+        return new Response(JSON.stringify({ properties: [], total: 0 }));
+      }),
+    );
+    const onUpdated = vi.fn();
+    mount(
+      <CreateOwnershipPage inline existing={existing} onUpdated={onUpdated} />,
+    );
+    const save = screen.getByRole("button", { name: "Save ownership changes" });
+    expect(save).toBeDisabled();
+    const actor = userEvent.setup();
+    const name = screen.getByRole("textbox", { name: "Structure name" });
+    expect(name).toHaveValue("Family");
+    await actor.clear(name);
+    await actor.type(name, "New family");
+    expect(save).toBeEnabled();
+    await actor.click(save);
+    await waitFor(() => expect(onUpdated).toHaveBeenCalledOnce());
+    expect(requests.filter((request) => request.method !== "GET")).toEqual([
+      {
+        url: expect.stringContaining("/ownership-structures/structure-a"),
+        method: "PATCH",
+        body: JSON.stringify({ name: "New family" }),
+      },
+    ]);
   });
 
   it("allows full access members to load structures", async () => {
@@ -362,6 +557,38 @@ describe("ownership management", () => {
         name: "Income and expense percentage 2",
       }),
     ).toHaveValue(50);
+  });
+
+  it("rejects more than four decimal places without rounding the form value", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(JSON.stringify(owners))),
+    );
+    mount(<CreateOwnershipPage />);
+    const actor = userEvent.setup();
+    await actor.type(
+      screen.getByRole("textbox", { name: "Structure name" }),
+      "Family",
+    );
+    await chooseOwner(actor, 1, "Alice Brown");
+    const split = screen.getByRole("spinbutton", {
+      name: "Income and expense percentage 1",
+    });
+    await actor.clear(split);
+    await actor.type(split, "100.00000");
+    await actor.tab();
+    expect(split).toHaveValue(100);
+    expect(
+      screen.getByRole("button", { name: "Create ownership structure" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByText("Enter a valid income and expense percentage."),
+    ).toBeVisible();
+    await actor.clear(split);
+    await actor.type(split, "100.0000");
+    expect(
+      screen.getByRole("button", { name: "Create ownership structure" }),
+    ).toBeEnabled();
   });
 
   it("creates an owner in the modal and keeps the structure draft", async () => {
@@ -712,10 +939,10 @@ describe("ownership management", () => {
       screen.getByPlaceholderText("e.g. Husband 80% – Wife 20%"),
     ).toBeVisible();
     expect(screen.queryByText("Structure details")).toBeNull();
-    expect(screen.getByText("Owners and allocation")).toBeVisible();
+    expect(screen.getByText("Owners and income & expense split")).toBeVisible();
     expect(
       screen.getByText(
-        "Select owners and specify their income and expense split.",
+        "Select owners and specify how rental income and expenses are shared between them.",
       ),
     ).toBeVisible();
     expect(

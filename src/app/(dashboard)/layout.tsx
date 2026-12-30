@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import localFont from "next/font/local";
 import { DashboardLayout } from "@/features/auth/dashboard-layout";
 import { resolveDashboardMockScenario } from "@/features/dashboard/data/config";
@@ -23,9 +23,20 @@ export default function AuthenticatedDashboardLayout({
     ) !== undefined;
   return (
     <div className={inter.variable}>
-      <DashboardLayout dashboardPreview={dashboardPreview}>
-        {children}
-      </DashboardLayout>
+      <Suspense
+        fallback={
+          <main
+            className="text-muted-foreground flex min-h-dvh items-center justify-center text-sm"
+            role="status"
+          >
+            Loading application…
+          </main>
+        }
+      >
+        <DashboardLayout dashboardPreview={dashboardPreview}>
+          {children}
+        </DashboardLayout>
+      </Suspense>
     </div>
   );
 }
