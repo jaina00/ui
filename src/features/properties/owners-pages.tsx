@@ -17,7 +17,7 @@ import {
   updateOwner,
   type ManagedOwnerInput,
 } from "./api";
-import { ownerName } from "./allocation-fields";
+import { ownerName } from "./property-formatting";
 import { OwnerMtdFields } from "./owner-mtd-fields";
 import {
   validateOwnerInput,

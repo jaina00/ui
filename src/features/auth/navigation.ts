@@ -26,6 +26,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     items: [
       { label: "All properties", href: "/properties" },
       { label: "Ownership", href: "/properties/ownership" },
+      { label: "Mortgages", href: "/properties/mortgages" },
     ],
   },
   {
@@ -115,6 +116,7 @@ export const pageNames: Record<string, readonly string[]> = {
   "/properties/new": ["Properties", "Add property"],
   "/properties/owners": ["Properties", "Owners"],
   "/properties/ownership": ["Properties", "Ownership"],
+  "/properties/mortgages": ["Properties", "Mortgages"],
   "/properties/ownership/new": [
     "Properties",
     "Ownership",

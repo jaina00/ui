@@ -11,11 +11,15 @@ describe("property registration errors", () => {
     );
   });
 
-  it("gives a contextual message for an unavailable owner", () => {
+  it("gives a contextual message for an unavailable structure version", () => {
     expect(
       registrationErrorMessage(
-        new ApiRequestError("Owner not available", 400, "invalid_owner"),
+        new ApiRequestError(
+          "Structure not available",
+          400,
+          "invalid_assignment",
+        ),
       ),
-    ).toContain("Review your owner choices");
+    ).toContain("Structure not available");
   });
 });

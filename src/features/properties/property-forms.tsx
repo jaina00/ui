@@ -8,6 +8,7 @@ import {
   searchAddresses,
   type AddressSuggestion,
   type MortgageInput,
+  type MortgageRecord,
   type PropertyDetails,
 } from "./api";
 
@@ -31,6 +32,7 @@ export const emptyDetails: PropertyDetails = {
 };
 export const emptyMortgage: MortgageInput = {
   hasMortgage: false,
+  existingMortgageId: null,
   lender: null,
   repaymentType: null,
   dealEndMonth: null,
@@ -51,7 +53,10 @@ export function mortgageValidationMessage(
   answered: boolean,
 ): string {
   if (!answered) return "Choose whether the property has a mortgage.";
-  if (value.hasMortgage && !value.repaymentType)
+  if (value.hasMortgage && value.existingMortgageId === "")
+    return "Choose an existing mortgage.";
+  if (value.hasMortgage && value.existingMortgageId !== null) return "";
+  if (value.hasMortgage && !value.existingMortgageId && !value.repaymentType)
     return "Choose a mortgage repayment type.";
   if (Boolean(value.dealEndMonth) !== Boolean(value.dealEndYear))
     return "Enter both month and year for the mortgage deal end date.";
@@ -407,15 +412,20 @@ export function DetailsFields({
 export function MortgageFields({
   value,
   answered,
+  existingMortgages = [],
+  showMortgageQuestion = true,
   onChange,
   onAnswer,
 }: {
   value: MortgageInput;
   answered: boolean;
+  existingMortgages?: MortgageRecord[];
+  showMortgageQuestion?: boolean;
   onChange: (value: MortgageInput) => void;
   onAnswer: (value: boolean) => void;
 }) {
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [mortgageSearch, setMortgageSearch] = useState("");
   const touch = (field: string) =>
     setTouched((current) => ({ ...current, [field]: true }));
   const invalidYear =
@@ -425,61 +435,146 @@ export function MortgageFields({
       value.dealEndYear > 2200);
   return (
     <div className="space-y-6">
-      <fieldset>
-        <legend className="text-app-foreground text-sm font-semibold">
-          <FormFieldLabel required>
-            Is there a mortgage on the property?
-          </FormFieldLabel>
-        </legend>
-        <div className="mt-3 flex gap-3">
-          {([true, false] as const).map((choice) => (
-            <label
-              key={String(choice)}
-              className={`border-app-border flex min-w-28 items-center gap-2 rounded-lg border px-4 py-3 text-sm ${answered && value.hasMortgage === choice ? "bg-app-selected border-app-accent" : ""}`}
-            >
-              <input
-                type="radio"
-                name="has-mortgage"
-                checked={answered && value.hasMortgage === choice}
-                onChange={() => {
-                  onAnswer(true);
-                  onChange(
-                    choice
-                      ? { ...value, hasMortgage: true }
-                      : { ...emptyMortgage },
-                  );
-                }}
-              />
-              {choice ? "Yes" : "No"}
-            </label>
-          ))}
+      {showMortgageQuestion && (
+        <fieldset>
+          <legend className="text-app-foreground text-sm font-semibold">
+            <FormFieldLabel required>
+              Is there a mortgage on the property?
+            </FormFieldLabel>
+          </legend>
+          <div className="mt-3 flex gap-3">
+            {([true, false] as const).map((choice) => (
+              <label
+                key={String(choice)}
+                className={`border-app-border flex min-w-28 items-center gap-2 rounded-lg border px-4 py-3 text-sm ${answered && value.hasMortgage === choice ? "bg-app-selected border-app-accent" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name="has-mortgage"
+                  checked={answered && value.hasMortgage === choice}
+                  onChange={() => {
+                    onAnswer(true);
+                    onChange(
+                      choice
+                        ? { ...value, hasMortgage: true }
+                        : { ...emptyMortgage },
+                    );
+                  }}
+                />
+                {choice ? "Yes" : "No"}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      {answered && value.hasMortgage && existingMortgages.length > 0 && (
+        <fieldset className="space-y-3">
+          <legend className="text-app-foreground text-sm font-semibold">
+            Mortgage arrangement <span className="text-destructive">*</span>
+          </legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="mortgage-arrangement"
+              checked={value.existingMortgageId === null}
+              onChange={() => onChange({ ...emptyMortgage, hasMortgage: true })}
+            />
+            Add a new mortgage
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="mortgage-arrangement"
+              checked={value.existingMortgageId !== null}
+              onChange={() =>
+                onChange({
+                  ...emptyMortgage,
+                  hasMortgage: true,
+                  existingMortgageId: "",
+                })
+              }
+            />
+            Link to an existing mortgage
+          </label>
+          <p className="text-app-secondary text-xs">
+            For portfolio mortgages where multiple properties are secured under
+            the same mortgage.
+          </p>
+        </fieldset>
+      )}
+      {answered && value.hasMortgage && value.existingMortgageId !== null && (
+        <div className="space-y-2">
+          <label className={labelClass} htmlFor="mortgage-search">
+            Search existing mortgages
+          </label>
+          <Input
+            id="mortgage-search"
+            value={mortgageSearch}
+            onChange={(event) => setMortgageSearch(event.target.value)}
+            placeholder="Search by property address or lender"
+          />
+          <div className="border-app-border max-h-48 overflow-auto rounded-lg border">
+            {existingMortgages
+              .filter((mortgage) =>
+                `${mortgage.properties.map((property) => property.addressLine1).join(" ")} ${mortgage.lender || ""}`
+                  .toLowerCase()
+                  .includes(mortgageSearch.toLowerCase()),
+              )
+              .map((mortgage) => (
+                <button
+                  key={mortgage.id}
+                  type="button"
+                  aria-pressed={value.existingMortgageId === mortgage.id}
+                  className={`hover:bg-app-subtle block w-full px-3 py-2 text-left text-sm ${value.existingMortgageId === mortgage.id ? "bg-app-selected" : ""}`}
+                  onClick={() =>
+                    onChange({
+                      ...emptyMortgage,
+                      hasMortgage: true,
+                      existingMortgageId: mortgage.id,
+                    })
+                  }
+                >
+                  <span className="block">
+                    {mortgage.properties[0]?.addressLine1 ||
+                      "Unlinked mortgage"}
+                    {mortgage.properties.length > 1
+                      ? ` + ${mortgage.properties.length - 1} more`
+                      : ""}
+                  </span>
+                  <span className="text-app-secondary text-xs">
+                    {mortgage.lender ? `${mortgage.lender} · ` : ""}
+                    {mortgage.repaymentType.replaceAll("_", " ")}
+                  </span>
+                </button>
+              ))}
+          </div>
         </div>
-      </fieldset>
-      {answered && value.hasMortgage && (
+      )}
+      {answered && value.hasMortgage && value.existingMortgageId === null && (
         <div className="grid gap-5 sm:grid-cols-2">
           <label className={labelClass}>
-            <FormFieldLabel optional>Lender</FormFieldLabel>
+            <FormFieldLabel>
+              Lender{" "}
+              <span className="text-muted-foreground font-normal">
+                (Optional)
+              </span>
+            </FormFieldLabel>
             <Input
               className={fieldClass}
-              list="property-lenders"
+              type="text"
               value={value.lender || ""}
               onChange={(event) =>
                 onChange({ ...value, lender: event.target.value || null })
               }
-              placeholder="Enter lender"
+              onBlur={() =>
+                onChange({ ...value, lender: value.lender?.trim() || null })
+              }
+              placeholder="e.g. Halifax"
             />
-            <datalist id="property-lenders">
-              <option value="Barclays" />
-              <option value="Halifax" />
-              <option value="HSBC" />
-              <option value="Nationwide" />
-              <option value="NatWest" />
-              <option value="Santander" />
-            </datalist>
           </label>
           <div>
             <label className={labelClass}>
-              <FormFieldLabel required>Mortgage repayment type</FormFieldLabel>
+              <FormFieldLabel required>Mortgage type</FormFieldLabel>
               <select
                 className={selectClass}
                 required
@@ -527,15 +622,12 @@ export function MortgageFields({
           )}
           <div className="sm:col-span-2">
             <p className={labelClass}>
-              <FormFieldLabel optional>
-                Current mortgage deal end date
-              </FormFieldLabel>
+              <FormFieldLabel optional>Mortgage deal end date</FormFieldLabel>
             </p>
             <p className="text-app-secondary mt-1 text-xs">
-              Add the date your current mortgage deal ends to help you keep
-              track of future remortgaging opportunities.
+              When your current mortgage deal ends, if applicable.
             </p>
-            <div className="mt-2 flex gap-3">
+            <div className="mt-2 flex items-start gap-3">
               <div>
                 <label className="block">
                   <FormFieldLabel required={!!value.dealEndYear}>
@@ -567,7 +659,7 @@ export function MortgageFields({
                       })
                     }
                   >
-                    <option value="">Month</option>
+                    <option value="">MM</option>
                     {Array.from({ length: 12 }, (_, index) => (
                       <option key={index + 1} value={index + 1}>
                         {new Intl.DateTimeFormat("en-GB", {
@@ -585,6 +677,12 @@ export function MortgageFields({
                     : undefined}
                 </FormFieldError>
               </div>
+              <span
+                aria-hidden="true"
+                className="text-app-secondary mt-8 text-sm"
+              >
+                /
+              </span>
               <div>
                 <label className="block">
                   <FormFieldLabel required={!!value.dealEndMonth}>
@@ -618,7 +716,7 @@ export function MortgageFields({
                           : null,
                       })
                     }
-                    placeholder="Year"
+                    placeholder="YYYY"
                   />
                 </label>
                 <FormFieldError id="deal-year-error">

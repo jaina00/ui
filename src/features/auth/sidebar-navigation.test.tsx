@@ -18,7 +18,12 @@ const user = {
   last_name: "Jain",
   email: "abhishek@example.com",
 };
-function show(open = false, onClose = vi.fn(), onSignOut = vi.fn()) {
+function show(
+  open = false,
+  onClose = vi.fn(),
+  onSignOut = vi.fn(),
+  restrictedPropertyAccess = false,
+) {
   return render(
     <SidebarNavigation
       user={user}
@@ -26,6 +31,7 @@ function show(open = false, onClose = vi.fn(), onSignOut = vi.fn()) {
       onClose={onClose}
       onSignOut={onSignOut}
       signingOut={false}
+      restrictedPropertyAccess={restrictedPropertyAccess}
     />,
   );
 }
@@ -34,6 +40,20 @@ describe("sidebar navigation", () => {
   afterEach(() => {
     cleanup();
     path.value = "/home";
+  });
+
+  it("hides ownership and mortgages from restricted property access", async () => {
+    const actor = userEvent.setup();
+    show(false, vi.fn(), vi.fn(), true);
+    await actor.click(
+      screen.getByRole("button", { name: "Properties", hidden: true }),
+    );
+    expect(
+      screen.queryByRole("link", { name: "Ownership", hidden: true }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "Mortgages", hidden: true }),
+    ).toBeNull();
   });
 
   it("expands only one product area and leaves unsupported destinations as no-ops", async () => {

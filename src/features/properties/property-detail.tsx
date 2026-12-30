@@ -6,34 +6,14 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  getProperty,
-  updateMortgage,
-  updatePropertyDetails,
-  type PropertyRecord,
-} from "./api";
-import {
-  DetailsFields,
-  MortgageFields,
-  detailsValidationMessage,
-  mortgageValidationMessage,
-} from "./property-forms";
-import { formatPercentage, formatUkDate } from "./allocation-fields";
+import { getProperty, updatePropertyDetails, type PropertyRecord } from "./api";
+import { DetailsFields, detailsValidationMessage } from "./property-forms";
+import { formatPercentage, formatUkDate } from "./property-formatting";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 
 type Tab = "overview" | "ownership" | "mortgage";
 const readable = (value: string) =>
   value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
-function ownerName(record: PropertyRecord, id: string) {
-  const owner = record.owners.find((item) => item.id === id);
-  return (
-    owner?.companyName ||
-    [owner?.firstName, owner?.middleNames, owner?.lastName]
-      .filter(Boolean)
-      .join(" ") ||
-    "Owner"
-  );
-}
 export function PropertyDetail({ id }: { id: string }) {
   const workspace = useWorkspaceSelection();
   const workspaceId = workspace?.id;
@@ -42,7 +22,6 @@ export function PropertyDetail({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>("overview");
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<PropertyRecord | null>(null);
-  const [answered, setAnswered] = useState(true);
   const { data, error, isPending } = useQuery({
     queryKey: ["property", workspaceId, id],
     queryFn: () => getProperty(workspaceId!, id),
@@ -54,8 +33,6 @@ export function PropertyDetail({ id }: { id: string }) {
       if (!form) return;
       if (tab === "overview")
         await updatePropertyDetails(workspaceId!, id, form.property);
-      if (tab === "mortgage")
-        await updateMortgage(workspaceId!, id, form.mortgage);
     },
     onSuccess: async () => {
       await Promise.all([
@@ -81,7 +58,7 @@ export function PropertyDetail({ id }: { id: string }) {
         Property not found or unavailable.
       </main>
     );
-  if (!("mortgage" in data)) {
+  if (!("mortgages" in data)) {
     const property = data.property;
     return (
       <main className="mx-auto w-full max-w-6xl px-5 py-9 sm:px-8">
@@ -112,18 +89,13 @@ export function PropertyDetail({ id }: { id: string }) {
   }
   const beginEdit = () => {
     setForm(structuredClone(data));
-    setAnswered(true);
     setEditing(true);
   };
   const record = editing && form ? form : data;
   const property = record.property;
   const formValid =
     !!form &&
-    (tab === "overview"
-      ? !detailsValidationMessage(form.property)
-      : tab === "mortgage"
-        ? !mortgageValidationMessage(form.mortgage, answered)
-        : true);
+    (tab === "overview" ? !detailsValidationMessage(form.property) : true);
   return (
     <main className="mx-auto w-full max-w-6xl px-5 py-9 sm:px-8 lg:py-12">
       <Link
@@ -151,7 +123,7 @@ export function PropertyDetail({ id }: { id: string }) {
               .join(", ")}
           </p>
         </div>
-        {!editing && tab !== "ownership" && (
+        {!editing && tab === "overview" && (
           <Button variant="outline" onClick={beginEdit}>
             Edit {tab === "overview" ? "property" : tab}
           </Button>
@@ -240,65 +212,74 @@ export function PropertyDetail({ id }: { id: string }) {
           ))}
         {tab === "ownership" && (
           <div className="space-y-6">
-            {record.taxAllocations.length > 0 && (
+            {record.currentOwnership ? (
               <div>
                 <h2 className="text-app-foreground text-base font-medium">
-                  Income and expense allocation
+                  {record.currentOwnership.structureName}
                 </h2>
-                {[
-                  ...new Set(
-                    record.taxAllocations.map((item) => item.effectiveFrom),
-                  ),
-                ].map((date) => (
-                  <div
-                    key={date}
-                    className="border-app-border mt-4 border-t pt-4"
-                  >
-                    <p className="text-app-secondary text-sm">
-                      Effective from {formatUkDate(date)}
-                    </p>
-                    {record.taxAllocations
-                      .filter((item) => item.effectiveFrom === date)
-                      .map((item) => (
-                        <p key={item.id} className="mt-2 text-sm">
-                          {ownerName(record, item.propertyOwnerId)} ·{" "}
-                          {formatPercentage(item.allocationPercentage)}%
-                        </p>
-                      ))}
-                  </div>
-                ))}
+                <p className="text-app-secondary mt-2 text-sm">
+                  Effective from{" "}
+                  {formatUkDate(record.currentOwnership.effectiveFrom)}
+                </p>
+                <ul className="mt-4 space-y-2 text-sm">
+                  {record.currentOwnership.shares.map((share) => (
+                    <li key={share.propertyOwnerId}>
+                      {share.ownerDisplayName} ·{" "}
+                      {formatPercentage(share.incomeExpensePercentage)}% income
+                      and expenses
+                      {share.ownershipPercentage !== null
+                        ? ` · ${formatPercentage(share.ownershipPercentage)}% ownership`
+                        : ""}
+                    </li>
+                  ))}
+                </ul>
+                <Link
+                  className="text-app-accent mt-4 inline-block text-sm"
+                  href={`/properties/ownership/${record.currentOwnership.structureId}`}
+                >
+                  View ownership structure
+                </Link>
               </div>
+            ) : (
+              <p className="text-app-secondary text-sm">
+                No current ownership assignment.
+              </p>
             )}
           </div>
         )}
         {tab === "mortgage" &&
-          (editing ? (
-            <MortgageFields
-              value={record.mortgage}
-              answered={answered}
-              onChange={(mortgage) =>
-                setForm((previous) => previous && { ...previous, mortgage })
-              }
-              onAnswer={setAnswered}
-            />
-          ) : !record.mortgage.hasMortgage ? (
+          (record.mortgages.length === 0 ? (
             <p className="text-app-secondary text-sm">No mortgage.</p>
           ) : (
-            <dl className="grid gap-5 text-sm sm:grid-cols-2">
-              <Item
-                label="Repayment type"
-                value={readable(record.mortgage.repaymentType || "")}
-              />
-              <Item label="Lender" value={record.mortgage.lender || "—"} />
-              <Item
-                label="Current deal end"
-                value={
-                  record.mortgage.dealEndMonth && record.mortgage.dealEndYear
-                    ? `${new Intl.DateTimeFormat("en-GB", { month: "long" }).format(new Date(2027, record.mortgage.dealEndMonth - 1, 1))} ${record.mortgage.dealEndYear}`
-                    : "—"
-                }
-              />
-            </dl>
+            <div className="space-y-5">
+              {record.mortgages.map((mortgage) => (
+                <div
+                  key={mortgage.id}
+                  className="border-app-border border-b pb-4 text-sm"
+                >
+                  <p className="font-medium">
+                    {readable(mortgage.repaymentType)}
+                  </p>
+                  <p className="text-app-secondary mt-1">
+                    {mortgage.lender || "Lender not recorded"}
+                    {mortgage.properties.length > 1
+                      ? ` · Shared across ${mortgage.properties.length} properties`
+                      : ""}
+                  </p>
+                  <p className="text-app-secondary mt-1">
+                    {mortgage.dealEndMonth && mortgage.dealEndYear
+                      ? `Mortgage deal end date: ${String(mortgage.dealEndMonth).padStart(2, "0")}/${mortgage.dealEndYear}`
+                      : "Mortgage deal end date: Not provided"}
+                  </p>
+                  <Link
+                    href={`/properties/mortgages/${mortgage.id}`}
+                    className="text-app-accent mt-2 inline-block"
+                  >
+                    View or edit mortgage
+                  </Link>
+                </div>
+              ))}
+            </div>
           ))}
       </section>
       {save.error && (

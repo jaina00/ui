@@ -30,6 +30,7 @@ describe("authenticated navigation", () => {
     ).toEqual([
       { label: "All properties", href: "/properties" },
       { label: "Ownership", href: "/properties/ownership" },
+      { label: "Mortgages", href: "/properties/mortgages" },
     ]);
   });
 

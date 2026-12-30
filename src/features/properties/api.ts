@@ -19,6 +19,7 @@ export type PropertyDetails = {
 };
 export type MortgageInput = {
   hasMortgage: boolean;
+  existingMortgageId: string | null;
   lender: string | null;
   repaymentType: RepaymentType | null;
   dealEndMonth: number | null;
@@ -27,13 +28,8 @@ export type MortgageInput = {
 export type RegisterPropertyInput = {
   registrationKey: string;
   details: PropertyDetails;
-  allocation: RegistrationAllocationInput;
+  assignment: { versionId: string; effectiveFrom: string };
   mortgage: MortgageInput;
-};
-export type RegistrationAllocationInput = {
-  choice: "personal" | "joint" | "company" | null;
-  effectiveFrom: string;
-  shares: { ownerId: string; percentage: string }[];
 };
 export type ManagedOwner = {
   id: string;
@@ -85,28 +81,29 @@ export type CreateOwnershipStructureInput = {
 export type PropertySummary = PropertyDetails & {
   id: string;
   createdAt: string;
+  currentOwnershipStructure?: { id: string; name: string };
 };
 export type PropertyPage = { properties: PropertySummary[]; total: number };
-export type OwnerRecord = {
-  id: string;
-  ownerType: "individual" | "company";
-  firstName: string | null;
-  middleNames: string | null;
-  lastName: string | null;
-  taxEntityId: string | null;
-  companyName: string | null;
-};
 export type PropertyRecord = {
   property: PropertySummary;
-  owners: OwnerRecord[];
-  taxAllocations: {
+  currentOwnership: {
     id: string;
-    propertyOwnerId: string;
-    allocationPercentage: string;
+    structureId: string;
+    structureName: string;
+    versionId: string;
     effectiveFrom: string;
     effectiveTo: string | null;
-  }[];
-  mortgage: MortgageInput;
+    shares: OwnershipStructureShare[];
+  } | null;
+  mortgages: MortgageRecord[];
+};
+export type MortgageRecord = Omit<
+  MortgageInput,
+  "hasMortgage" | "existingMortgageId"
+> & {
+  id: string;
+  repaymentType: RepaymentType;
+  properties: { id: string; addressLine1: string; postcode: string | null }[];
 };
 export type RestrictedPropertyRecord = { property: PropertySummary };
 export type AddressSuggestion = {
@@ -212,9 +209,7 @@ export const updateOwner = (
   });
 export const registerProperty = (
   workspaceId: string,
-  body: Omit<RegisterPropertyInput, "allocation"> & {
-    allocation: RegistrationAllocationInput | null;
-  },
+  body: RegisterPropertyInput,
 ) =>
   workspaceRequest<{ id: string }>(workspaceId, "properties", {
     method: "POST",
@@ -229,15 +224,44 @@ export const updatePropertyDetails = (
     method: "PUT",
     body: JSON.stringify(body),
   });
+export const listMortgages = (workspaceId: string) =>
+  workspaceRequest<MortgageRecord[]>(workspaceId, "mortgages");
+export const getMortgage = (workspaceId: string, id: string) =>
+  workspaceRequest<MortgageRecord>(workspaceId, `mortgages/${id}`);
+export const createMortgage = (workspaceId: string, body: MortgageInput) =>
+  workspaceRequest<MortgageRecord>(workspaceId, "mortgages", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
 export const updateMortgage = (
   workspaceId: string,
   id: string,
   body: MortgageInput,
 ) =>
-  workspaceRequest<void>(workspaceId, `properties/${id}/mortgage`, {
+  workspaceRequest<void>(workspaceId, `mortgages/${id}`, {
     method: "PUT",
     body: JSON.stringify(body),
   });
+export const linkMortgageProperty = (
+  workspaceId: string,
+  id: string,
+  propertyId: string,
+) =>
+  workspaceRequest<void>(
+    workspaceId,
+    `mortgages/${id}/properties/${propertyId}`,
+    { method: "PUT" },
+  );
+export const unlinkMortgageProperty = (
+  workspaceId: string,
+  id: string,
+  propertyId: string,
+) =>
+  workspaceRequest<void>(
+    workspaceId,
+    `mortgages/${id}/properties/${propertyId}`,
+    { method: "DELETE" },
+  );
 export const searchAddresses = (query: string) =>
   apiRequest<{ addresses: AddressSuggestion[] }>(
     `properties/address-search?q=${encodeURIComponent(query)}`,

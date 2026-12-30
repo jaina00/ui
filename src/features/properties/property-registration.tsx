@@ -9,18 +9,14 @@ import { Button } from "@/components/ui/button";
 import { ApiRequestError } from "@/lib/api/client";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import {
-  listOwners,
+  listMortgages,
+  listOwnershipStructures,
   registerProperty,
   type RegisterPropertyInput,
+  type OwnershipStructure,
 } from "./api";
-import {
-  AllocationFields,
-  emptyAllocation,
-  formatUkDate,
-  allocationUnits,
-  ownerName,
-  ukToday,
-} from "./allocation-fields";
+import { formatUkDate, ukToday } from "./property-formatting";
+import { CreateOwnershipPage } from "./ownership-pages";
 import {
   DetailsFields,
   MortgageFields,
@@ -36,10 +32,10 @@ const title = (value: string) =>
 
 export function registrationErrorMessage(cause: Error | null): string | null {
   if (!cause) return null;
-  if (cause instanceof ApiRequestError && cause.code === "invalid_owner") {
-    return "An owner in this selection is unavailable. Review your owner choices and try again.";
-  }
-  if (cause instanceof ApiRequestError && cause.code === "invalid_allocation") {
+  if (
+    cause instanceof ApiRequestError &&
+    ["invalid_assignment", "invalid_mortgage"].includes(cause.code || "")
+  ) {
     return cause.message;
   }
   return "We couldn't add this property. Your details are still here; please try again.";
@@ -55,18 +51,29 @@ export function PropertyRegistration() {
   const [input, setInput] = useState<RegisterPropertyInput>(() => ({
     registrationKey: crypto.randomUUID(),
     details: emptyDetails,
-    allocation: emptyAllocation,
+    assignment: { versionId: "", effectiveFrom: "" },
     mortgage: emptyMortgage,
   }));
   const [mortgageAnswered, setMortgageAnswered] = useState(false);
-  const [error, setError] = useState("");
-  const { data: owners = [] } = useQuery({
-    queryKey: ["property-owners", workspaceId],
-    queryFn: () => listOwners(workspaceId!),
-    enabled: !!workspaceId && workspace?.role !== "restricted_access",
-    staleTime: 30_000,
+  const [creatingStructure, setCreatingStructure] = useState(false);
+  const [ownershipTouched, setOwnershipTouched] = useState({
+    structure: false,
+    date: false,
   });
-  const currentUserOwner = owners.find((owner) => owner.isCurrentUser);
+  const [error, setError] = useState("");
+  const { data: structures = [] } = useQuery({
+    queryKey: ["ownership-structures", workspaceId],
+    queryFn: () => listOwnershipStructures(workspaceId!),
+    enabled: !!workspaceId && workspace?.role !== "restricted_access",
+  });
+  const { data: mortgages = [] } = useQuery({
+    queryKey: ["mortgages", workspaceId],
+    queryFn: () => listMortgages(workspaceId!),
+    enabled: !!workspaceId && workspace?.role !== "restricted_access",
+  });
+  const selectedStructure = structures.find(
+    (structure) => structure.versionId === input.assignment.versionId,
+  );
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(draftKey);
@@ -77,7 +84,7 @@ export function PropertyRegistration() {
           mortgageAnswered: boolean;
         };
         queueMicrotask(() => {
-          setInput(draft.input);
+          if (draft.input?.assignment) setInput(draft.input);
           setStep(draft.step);
           setMortgageAnswered(draft.mortgageAnswered);
         });
@@ -92,43 +99,6 @@ export function PropertyRegistration() {
       JSON.stringify({ input, step, mortgageAnswered }),
     );
   }, [draftKey, input, step, mortgageAnswered]);
-  useEffect(() => {
-    if (
-      !currentUserOwner ||
-      !input.allocation.choice ||
-      input.allocation.choice === "company"
-    )
-      return;
-    if (
-      input.allocation.shares.some(
-        (share) => share.ownerId === currentUserOwner.id,
-      )
-    )
-      return;
-    queueMicrotask(() =>
-      setInput((current) => {
-        if (
-          current.allocation.shares.some(
-            (share) => share.ownerId === currentUserOwner.id,
-          )
-        )
-          return current;
-        return {
-          ...current,
-          allocation: {
-            ...current.allocation,
-            shares:
-              current.allocation.choice === "joint"
-                ? [
-                    { ownerId: currentUserOwner.id, percentage: "50" },
-                    { ownerId: "", percentage: "50" },
-                  ]
-                : [{ ownerId: currentUserOwner.id, percentage: "100" }],
-          },
-        };
-      }),
-    );
-  }, [currentUserOwner, input.allocation]);
   const create = useMutation({
     mutationKey: ["workspace-write", workspaceId],
     mutationFn: (input: Parameters<typeof registerProperty>[1]) =>
@@ -148,32 +118,12 @@ export function PropertyRegistration() {
   const validateStep = (targetStep = step) => {
     if (targetStep === 0) return detailsValidationMessage(input.details);
     if (targetStep === 1) {
-      const { allocation } = input;
-      if (!allocation.choice) return "Choose how the property is owned.";
-      if (!allocation.effectiveFrom || allocation.effectiveFrom > ukToday())
+      if (!input.assignment.versionId) return "Choose an ownership structure.";
+      if (
+        !input.assignment.effectiveFrom ||
+        input.assignment.effectiveFrom > ukToday()
+      )
         return "Enter a valid start date that is not in the future.";
-      if (
-        !allocation.shares.length ||
-        allocation.shares.some((share) => !share.ownerId)
-      )
-        return "Select every owner before continuing.";
-      if (allocation.choice === "joint" && allocation.shares.length < 2)
-        return "Select at least two owners.";
-      if (
-        new Set(allocation.shares.map((share) => share.ownerId)).size !==
-        allocation.shares.length
-      )
-        return "Select each owner only once.";
-      if (
-        allocation.shares.some(
-          (share) => (allocationUnits(share.percentage) || 0) <= 0,
-        ) ||
-        allocation.shares.reduce(
-          (sum, share) => sum + (allocationUnits(share.percentage) || 0),
-          0,
-        ) !== 1000000
-      )
-        return "The income and expense allocation must total exactly 100%.";
     }
     if (targetStep === 2)
       return mortgageValidationMessage(input.mortgage, mortgageAnswered);
@@ -212,7 +162,7 @@ export function PropertyRegistration() {
         Add property
       </h1>
       <p className="text-app-secondary mt-1 text-sm">
-        Register the property and its mortgage details.
+        Register the property, its ownership structure and any mortgage.
       </p>
       <ol
         aria-label="Registration progress"
@@ -253,16 +203,126 @@ export function PropertyRegistration() {
             onChange={(value) => update("details", value)}
           />
         )}
-        {step === 1 && (
-          <AllocationFields
-            value={input.allocation}
-            onChange={(value) => update("allocation", value)}
-          />
-        )}
+        {step === 1 &&
+          (creatingStructure ? (
+            <CreateOwnershipPage
+              inline
+              onCancel={() => setCreatingStructure(false)}
+              onCreated={(structure: OwnershipStructure) => {
+                update("assignment", {
+                  ...input.assignment,
+                  versionId: structure.versionId,
+                });
+                setCreatingStructure(false);
+              }}
+            />
+          ) : (
+            <div className="space-y-5">
+              <label className="block text-sm font-semibold">
+                Ownership structure <span className="text-destructive">*</span>
+                <select
+                  className="border-app-border aria-invalid:border-destructive mt-1.5 h-10 w-full rounded-lg border bg-white px-3 text-sm"
+                  required
+                  aria-required="true"
+                  aria-invalid={
+                    ownershipTouched.structure && !input.assignment.versionId
+                  }
+                  aria-describedby={
+                    ownershipTouched.structure && !input.assignment.versionId
+                      ? "ownership-structure-error"
+                      : undefined
+                  }
+                  onBlur={() =>
+                    setOwnershipTouched((current) => ({
+                      ...current,
+                      structure: true,
+                    }))
+                  }
+                  value={input.assignment.versionId}
+                  onChange={(event) =>
+                    update("assignment", {
+                      ...input.assignment,
+                      versionId: event.target.value,
+                    })
+                  }
+                >
+                  <option value="">Select a structure</option>
+                  {structures.map((structure) => (
+                    <option key={structure.id} value={structure.versionId}>
+                      {structure.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {ownershipTouched.structure && !input.assignment.versionId && (
+                <p
+                  id="ownership-structure-error"
+                  role="alert"
+                  className="text-destructive -mt-3 text-xs"
+                >
+                  Choose an ownership structure.
+                </p>
+              )}
+              <Button
+                variant="outline"
+                onClick={() => setCreatingStructure(true)}
+              >
+                Create new ownership structure
+              </Button>
+              <label className="block text-sm font-semibold">
+                Effective ownership start date{" "}
+                <span className="text-destructive">*</span>
+                <input
+                  type="date"
+                  required
+                  aria-required="true"
+                  aria-invalid={
+                    ownershipTouched.date &&
+                    (!input.assignment.effectiveFrom ||
+                      input.assignment.effectiveFrom > ukToday())
+                  }
+                  aria-describedby={
+                    ownershipTouched.date &&
+                    (!input.assignment.effectiveFrom ||
+                      input.assignment.effectiveFrom > ukToday())
+                      ? "ownership-date-error"
+                      : undefined
+                  }
+                  onBlur={() =>
+                    setOwnershipTouched((current) => ({
+                      ...current,
+                      date: true,
+                    }))
+                  }
+                  max={ukToday()}
+                  className="border-app-border aria-invalid:border-destructive mt-1.5 block h-10 rounded-lg border px-3"
+                  value={input.assignment.effectiveFrom}
+                  onChange={(event) =>
+                    update("assignment", {
+                      ...input.assignment,
+                      effectiveFrom: event.target.value,
+                    })
+                  }
+                />
+              </label>
+              {ownershipTouched.date &&
+                (!input.assignment.effectiveFrom ||
+                  input.assignment.effectiveFrom > ukToday()) && (
+                  <p
+                    id="ownership-date-error"
+                    role="alert"
+                    className="text-destructive -mt-3 text-xs"
+                  >
+                    Enter a valid start date that is not in the future.
+                  </p>
+                )}
+            </div>
+          ))}
         {step === 2 && (
           <MortgageFields
             value={input.mortgage}
             answered={mortgageAnswered}
+            existingMortgages={mortgages}
             onChange={(value) => update("mortgage", value)}
             onAnswer={setMortgageAnswered}
           />
@@ -294,40 +354,29 @@ export function PropertyRegistration() {
               </p>
             </ReviewSection>
             <ReviewSection heading="Ownership" onEdit={() => setStep(1)}>
-              <p>
-                {input.allocation.choice === "personal"
-                  ? "Personally owned"
-                  : input.allocation.choice === "joint"
-                    ? "Jointly owned"
-                    : "Limited company"}
-              </p>
-              {input.allocation.choice === "joint" && (
-                <p className="mt-2 font-medium">Income and expense split</p>
-              )}
-              {input.allocation.shares.map((share) => (
-                <p key={share.ownerId} className="text-app-secondary">
-                  {ownerName(
-                    owners.find((owner) => owner.id === share.ownerId) ||
-                      currentUserOwner || {
-                        firstName: null,
-                        middleNames: null,
-                        lastName: null,
-                        companyName: null,
-                      },
-                  )}
-                  : {share.percentage}%
+              <p>{selectedStructure?.name || "Selected ownership structure"}</p>
+              {selectedStructure?.shares.map((share) => (
+                <p key={share.propertyOwnerId} className="text-app-secondary">
+                  {share.ownerDisplayName}: {share.incomeExpensePercentage}%
+                  income and expenses
                 </p>
               ))}
               <p className="text-app-secondary mt-2">
-                {input.allocation.choice === "joint"
-                  ? "Allocation"
-                  : "Ownership"}{" "}
-                start date: {formatUkDate(input.allocation.effectiveFrom)}
+                Ownership start date:{" "}
+                {formatUkDate(input.assignment.effectiveFrom)}
               </p>
             </ReviewSection>
             <ReviewSection heading="Mortgage" onEdit={() => setStep(2)}>
               {!input.mortgage.hasMortgage ? (
                 <p>No mortgage.</p>
+              ) : input.mortgage.existingMortgageId ? (
+                <p>
+                  Linked to existing mortgage:{" "}
+                  {mortgages.find(
+                    (mortgage) =>
+                      mortgage.id === input.mortgage.existingMortgageId,
+                  )?.properties[0]?.addressLine1 || "Selected mortgage"}
+                </p>
               ) : (
                 <>
                   <p>{title(input.mortgage.repaymentType || "")}</p>
@@ -338,7 +387,7 @@ export function PropertyRegistration() {
                   )}
                   {input.mortgage.dealEndMonth && (
                     <p className="text-app-secondary">
-                      Current deal ends{" "}
+                      Mortgage deal end date:{" "}
                       {new Intl.DateTimeFormat("en-GB", {
                         month: "long",
                       }).format(
@@ -358,60 +407,64 @@ export function PropertyRegistration() {
           {error || registrationErrorMessage(create.error)}
         </p>
       )}
-      <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
-        {step > 0 && (
+      {!creatingStructure && (
+        <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
+          {step > 0 && (
+            <Button
+              variant="outline"
+              className="mr-auto h-10 px-4"
+              onClick={() => {
+                setError("");
+                setStep(step - 1);
+              }}
+            >
+              Back
+            </Button>
+          )}
           <Button
             variant="outline"
-            className="mr-auto h-10 px-4"
-            onClick={() => {
-              setError("");
-              setStep(step - 1);
-            }}
-          >
-            Back
-          </Button>
-        )}
-        <Button
-          variant="outline"
-          nativeButton={false}
-          className="h-10 px-4"
-          render={<Link href="/properties/portfolio" />}
-          onClick={() => sessionStorage.removeItem(draftKey)}
-        >
-          Cancel
-        </Button>
-        {step < 3 ? (
-          <Button
+            nativeButton={false}
             className="h-10 px-4"
-            onClick={continueStep}
-            disabled={Boolean(validateStep())}
+            render={<Link href="/properties/portfolio" />}
+            onClick={() => sessionStorage.removeItem(draftKey)}
           >
-            Continue
+            Cancel
           </Button>
-        ) : (
-          <Button
-            className="h-10 px-4"
-            disabled={
-              create.isPending ||
-              [0, 1, 2].some((targetStep) => Boolean(validateStep(targetStep)))
-            }
-            onClick={() => {
-              if (create.isPending) return;
-              const invalidStep = [0, 1, 2].find((targetStep) =>
-                validateStep(targetStep),
-              );
-              if (invalidStep !== undefined) {
-                setStep(invalidStep);
-                setError(validateStep(invalidStep));
-                return;
+          {step < 3 ? (
+            <Button
+              className="h-10 px-4"
+              onClick={continueStep}
+              disabled={creatingStructure || Boolean(validateStep())}
+            >
+              Continue
+            </Button>
+          ) : (
+            <Button
+              className="h-10 px-4"
+              disabled={
+                create.isPending ||
+                [0, 1, 2].some((targetStep) =>
+                  Boolean(validateStep(targetStep)),
+                )
               }
-              create.mutate(input);
-            }}
-          >
-            {create.isPending ? "Adding property…" : "Add property"}
-          </Button>
-        )}
-      </div>
+              onClick={() => {
+                if (create.isPending) return;
+                const invalidStep = [0, 1, 2].find((targetStep) =>
+                  validateStep(targetStep),
+                );
+                if (invalidStep !== undefined) {
+                  setStep(invalidStep);
+                  setError(validateStep(invalidStep));
+                  return;
+                }
+                create.mutate(input);
+              }}
+            >
+              {create.isPending ? "Adding property…" : "Add property"}
+            </Button>
+          )}
+        </div>
+      )}
     </main>
   );
 }

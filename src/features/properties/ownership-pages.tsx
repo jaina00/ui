@@ -29,7 +29,7 @@ import {
   equalShares,
   formatPercentage,
   ownerName,
-} from "./allocation-fields";
+} from "./property-formatting";
 import {
   createOwner,
   createOwnershipStructure,
@@ -720,7 +720,15 @@ function CreateOwnerDialog({
   );
 }
 
-export function CreateOwnershipPage() {
+export function CreateOwnershipPage({
+  inline = false,
+  onCreated,
+  onCancel,
+}: {
+  inline?: boolean;
+  onCreated?: (structure: OwnershipStructure) => void;
+  onCancel?: () => void;
+} = {}) {
   const workspace = useWorkspaceSelection();
   const workspaceId = workspace?.id;
   const router = useRouter();
@@ -799,7 +807,8 @@ export function CreateOwnershipPage() {
       await queryClient.invalidateQueries({
         queryKey: ["ownership-structures", workspaceId],
       });
-      router.push(`${base}/${structure.id}`);
+      if (onCreated) onCreated(structure);
+      else router.push(`${base}/${structure.id}`);
     },
     onError: () =>
       setError(
@@ -855,17 +864,25 @@ export function CreateOwnershipPage() {
     });
   if (workspace?.role === "restricted_access") return <AccessMessage />;
   return (
-    <main className="mx-auto w-full max-w-4xl px-5 py-6 sm:px-8">
-      <Link href={base} className="text-app-accent text-sm">
-        ← Ownership
-      </Link>
-      <h1 className="mt-4 text-[29px] font-medium">
-        Create ownership structure
-      </h1>
-      <p className="text-app-secondary mt-2 text-sm">
-        Define who owns your properties and how rental income and expenses are
-        shared.
-      </p>
+    <div
+      className={
+        inline ? "w-full" : "mx-auto w-full max-w-4xl px-5 py-6 sm:px-8"
+      }
+    >
+      {!inline && (
+        <>
+          <Link href={base} className="text-app-accent text-sm">
+            ← Ownership
+          </Link>
+          <h1 className="mt-4 text-[29px] font-medium">
+            Create ownership structure
+          </h1>
+          <p className="text-app-secondary mt-2 text-sm">
+            Define who owns your properties and how rental income and expenses
+            are shared.
+          </p>
+        </>
+      )}
       <form
         noValidate
         className="mt-5 space-y-5"
@@ -1212,14 +1229,25 @@ export function CreateOwnershipPage() {
           </p>
         )}
         <div className="border-app-border flex justify-end gap-3 border-t pt-4">
-          <Button
-            variant="outline"
-            nativeButton={false}
-            className="h-10 px-4"
-            render={<Link href={base} />}
-          >
-            Cancel
-          </Button>
+          {inline ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 px-4"
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              nativeButton={false}
+              className="h-10 px-4"
+              render={<Link href={base} />}
+            >
+              Cancel
+            </Button>
+          )}
           <Button
             type="submit"
             className="h-10 px-4"
@@ -1275,6 +1303,6 @@ export function CreateOwnershipPage() {
           }}
         />
       )}
-    </main>
+    </div>
   );
 }

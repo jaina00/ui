@@ -162,11 +162,13 @@ export function DashboardLayout({
 
   const crumbs =
     pageNames[pathname] ??
-    (pathname.startsWith("/properties/ownership/")
-      ? ["Properties", "Ownership", "Ownership structure"]
-      : pathname.startsWith("/properties/")
-        ? ["Properties", "Property details"]
-        : ["Home"]);
+    (pathname.startsWith("/properties/mortgages/")
+      ? ["Properties", "Mortgages", "Mortgage details"]
+      : pathname.startsWith("/properties/ownership/")
+        ? ["Properties", "Ownership", "Ownership structure"]
+        : pathname.startsWith("/properties/")
+          ? ["Properties", "Property details"]
+          : ["Home"]);
   return (
     <div className="authenticated-app flex min-h-dvh min-w-0">
       <SidebarNavigation

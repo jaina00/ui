@@ -4,7 +4,7 @@ import {
   equalShares,
   formatPercentage,
   formatUkDate,
-} from "./allocation-fields";
+} from "./property-formatting";
 
 describe("property allocation inputs", () => {
   it("splits two, three, and four owners to exactly 100%", () => {

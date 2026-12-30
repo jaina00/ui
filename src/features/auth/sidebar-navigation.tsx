@@ -171,7 +171,8 @@ export function SidebarNavigation({
                         !(
                           restrictedPropertyAccess &&
                           group.label === "Properties" &&
-                          item.label === "Ownership"
+                          (item.label === "Ownership" ||
+                            item.label === "Mortgages")
                         ),
                     )
                     .map((item) =>
@@ -182,7 +183,7 @@ export function SidebarNavigation({
                           aria-current={
                             pathname === item.href ? "page" : undefined
                           }
-                          className={`${itemClass} min-h-10 px-3 ${pathname === item.href || (item.href === "/properties/ownership" && (pathname.startsWith("/properties/ownership/") || pathname.startsWith("/properties/owners"))) ? activeClass : idleClass}`}
+                          className={`${itemClass} min-h-10 px-3 ${pathname === item.href || (item.href === "/properties/ownership" && (pathname.startsWith("/properties/ownership/") || pathname.startsWith("/properties/owners"))) || (item.href === "/properties/mortgages" && pathname.startsWith("/properties/mortgages/")) ? activeClass : idleClass}`}
                           onClick={onClose}
                         >
                           {item.label}
