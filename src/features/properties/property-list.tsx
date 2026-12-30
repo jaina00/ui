@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDownAZ, ArrowUpAZ, Building2, Plus, Search } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
 import { listAllProperties, type PropertySummary } from "./api";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import { OwnershipStructureLink } from "./ownership-structure-link";
@@ -113,7 +114,7 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
           <span className="relative block">
             <Search
               aria-hidden="true"
-              className="text-app-secondary absolute top-2.5 left-3 size-4"
+              className="text-app-secondary absolute top-3 left-3 size-4"
             />
             <Input
               className="pl-9"
@@ -129,8 +130,8 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
         {mode === "all" && (
           <label className="text-app-secondary text-xs font-semibold">
             Property type
-            <select
-              className="border-app-border bg-background text-app-foreground mt-1.5 block h-9 min-w-40 rounded-lg border px-3 text-sm"
+            <NativeSelect
+              className="mt-1.5 min-w-40"
               value={propertyType}
               onChange={(event) => {
                 setPropertyType(event.target.value);
@@ -141,14 +142,14 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
               <option value="residential">Residential</option>
               <option value="commercial">Commercial</option>
               <option value="mixed_use">Mixed use</option>
-            </select>
+            </NativeSelect>
           </label>
         )}
         {mode === "all" && canManage && (
           <label className="text-app-secondary text-xs font-semibold">
             Ownership structure
-            <select
-              className="border-app-border bg-background text-app-foreground mt-1.5 block h-9 max-w-56 min-w-44 rounded-lg border px-3 text-sm"
+            <NativeSelect
+              className="mt-1.5 max-w-56 min-w-44"
               value={selectedStructureId}
               onChange={(event) => {
                 setStructureId(event.target.value);
@@ -162,12 +163,13 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
                   {structure.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </label>
         )}
-        <button
+        <Button
           type="button"
-          className="border-app-border text-app-foreground flex min-h-9 items-center gap-2 rounded-lg border px-3 text-sm"
+          variant="outline"
+          className="gap-2"
           onClick={() => setDescending((value) => !value)}
         >
           {descending ? (
@@ -176,7 +178,7 @@ export function PropertyList({ mode }: { mode: "portfolio" | "all" }) {
             <ArrowUpAZ className="size-4" />
           )}
           Address
-        </button>
+        </Button>
       </div>
       {isPending && (
         <p role="status" className="text-app-secondary mt-7 text-sm">

@@ -402,7 +402,7 @@ test("inline structure creation selects its returned version", async ({
 
 test("mortgage pages show shared links and keep the property ownership visible", async ({
   page,
-}) => {
+}, testInfo) => {
   await account(page);
   let shared = {
     ...mortgage,
@@ -447,7 +447,16 @@ test("mortgage pages show shared links and keep the property ownership visible",
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ properties: [], total: 0 }),
+      body: JSON.stringify({
+        properties: [
+          {
+            id: "available-property",
+            addressLine1: "30 New Street",
+            postcode: "SW1A 1AC",
+          },
+        ],
+        total: 1,
+      }),
     }),
   );
   await page.goto("/properties/mortgages");
@@ -485,6 +494,46 @@ test("mortgage pages show shared links and keep the property ownership visible",
   await lenderInput.fill("  Updated Bank  ");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Lender: Updated Bank")).toBeVisible();
+  const propertySelect = page.getByRole("combobox", {
+    name: "Property to link",
+  });
+  const linkButton = page.getByRole("button", { name: "Link property" });
+  await expect(linkButton).toBeDisabled();
+  const selectBox = await propertySelect.boundingBox();
+  const disabledBox = await linkButton.boundingBox();
+  expect(selectBox?.height).toBe(40);
+  expect(disabledBox?.height).toBe(selectBox?.height);
+  expect(disabledBox?.y).toBe(selectBox?.y);
+  await expect(propertySelect).toHaveCSS("font-size", "14px");
+  await expect(linkButton).toHaveCSS("font-size", "14px");
+  expect(
+    await propertySelect.evaluate(
+      (element) => getComputedStyle(element).borderRadius,
+    ),
+  ).toBe(
+    await linkButton.evaluate(
+      (element) => getComputedStyle(element).borderRadius,
+    ),
+  );
+  await propertySelect.selectOption("available-property");
+  await expect(linkButton).toBeEnabled();
+  const enabledBox = await linkButton.boundingBox();
+  expect(enabledBox?.height).toBe(disabledBox?.height);
+  expect(enabledBox?.y).toBe(selectBox?.y);
+  await page.screenshot({
+    path: testInfo.outputPath("mortgage-link-controls-desktop.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(propertySelect).toHaveCSS("font-size", "16px");
+  await expect(linkButton).toHaveCSS("font-size", "16px");
+  expect((await propertySelect.boundingBox())?.height).toBe(
+    (await linkButton.boundingBox())?.height,
+  );
+  await page.screenshot({
+    path: testInfo.outputPath("mortgage-link-controls-mobile.png"),
+    fullPage: true,
+  });
 });
 
 test("all properties shows and filters current structures with a focus tooltip", async ({
@@ -525,6 +574,17 @@ test("all properties shows and filters current structures with a focus tooltip",
   await page
     .getByRole("combobox", { name: "Workspace" })
     .selectOption(workspaceId);
+  const filters = [
+    page.getByPlaceholder("Name, address or postcode"),
+    page.getByRole("combobox", { name: "Property type" }),
+    page.getByRole("combobox", { name: "Ownership structure" }),
+    page.getByRole("button", { name: "Address" }),
+  ];
+  const filterBoxes = await Promise.all(
+    filters.map((filter) => filter.boundingBox()),
+  );
+  expect(filterBoxes.map((box) => box?.height)).toEqual([40, 40, 40, 40]);
+  expect(new Set(filterBoxes.map((box) => box?.y)).size).toBe(1);
   const structureLink = page.getByRole("link", { name: longName });
   await expect(structureLink).toBeVisible();
   await expect(structureLink).toHaveCSS("text-overflow", "ellipsis");

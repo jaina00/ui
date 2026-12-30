@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import { useAuthenticatedUser } from "@/features/auth/use-authenticated-user";
 import { listAllProperties } from "@/features/properties/api";
@@ -289,9 +290,8 @@ export function MembersPage() {
                           <div className="flex items-center gap-2">
                             <MembershipRoleTag role={member.role} />
                             {member.role !== "owner" && (
-                              <select
+                              <NativeSelect
                                 aria-label={`Role for ${memberName(member)}`}
-                                className="border-app-border bg-background text-app-foreground min-h-9 rounded-lg border px-2 text-sm"
                                 value=""
                                 disabled={mutation.isPending}
                                 onChange={(event) =>
@@ -313,7 +313,7 @@ export function MembersPage() {
                                 <option value="restricted_access">
                                   {roleNames.restricted_access}
                                 </option>
-                              </select>
+                              </NativeSelect>
                             )}
                           </div>
                         </td>

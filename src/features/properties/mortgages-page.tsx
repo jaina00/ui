@@ -5,6 +5,7 @@ import { useState } from "react";
 import { CalendarClock, ChevronRight, House, Landmark } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { NativeSelect } from "@/components/ui/native-select";
 import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import {
   getMortgage,
@@ -370,9 +371,8 @@ export function MortgageDetailPage({ id }: { id: string }) {
         </ul>
         {available.length > 0 && (
           <div className="mt-4 flex flex-wrap gap-2">
-            <select
+            <NativeSelect
               aria-label="Property to link"
-              className="border-app-border h-10 rounded-lg border px-3 text-sm"
               value={propertyId}
               onChange={(event) => setPropertyId(event.target.value)}
             >
@@ -382,7 +382,7 @@ export function MortgageDetailPage({ id }: { id: string }) {
                   {property.addressLine1}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Button
               disabled={!propertyId || link.isPending}
               onClick={() => link.mutate()}
