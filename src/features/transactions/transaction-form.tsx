@@ -12,6 +12,11 @@ import { useWorkspaceSelection } from "@/features/auth/dashboard-layout";
 import { listAllProperties } from "@/features/properties/api";
 import { CategorySelector } from "./category-selector";
 import {
+  AllocationEditor,
+  type AllocationDraft,
+  type AllocationErrors,
+} from "./allocation-editor";
+import {
   createTransaction,
   getTransaction,
   listCategories,
@@ -20,7 +25,7 @@ import {
   type TransactionType,
   type TransactionRecord,
 } from "./api";
-import { toPennies } from "./money";
+import { penniesToDecimal, toPennies } from "./money";
 
 const empty = {
   transactionType: "expense" as TransactionType,
@@ -85,7 +90,8 @@ function TransactionEditor({
     if (!existingRecord) return empty;
     const one =
       existingRecord.allocations.length === 1 &&
-      existingRecord.allocationStatus === "fully_allocated"
+      existingRecord.allocationStatus === "fully_allocated" &&
+      existingRecord.allocations[0].allocationType === "property"
         ? existingRecord.allocations[0]
         : null;
     return {
@@ -99,6 +105,33 @@ function TransactionEditor({
       description: existingRecord.description ?? "",
     };
   });
+  const [splitMode, setSplitMode] = useState(
+    () =>
+      !!existingRecord &&
+      (existingRecord.allocations.length !== 1 ||
+        existingRecord.allocationStatus !== "fully_allocated" ||
+        existingRecord.allocations[0].allocationType !== "property"),
+  );
+  const [splitWasUsed, setSplitWasUsed] = useState(
+    () =>
+      !!existingRecord &&
+      (existingRecord.allocations.length !== 1 ||
+        existingRecord.allocationStatus !== "fully_allocated" ||
+        existingRecord.allocations[0].allocationType !== "property"),
+  );
+  const [allocationDraft, setAllocationDraft] = useState<AllocationDraft[]>(
+    () =>
+      (existingRecord?.allocations ?? []).map((allocation) => ({
+        key: allocation.id,
+        allocationType: allocation.allocationType,
+        propertyId: allocation.propertyId ?? "",
+        categoryId: allocation.categoryId ?? "",
+        amount: allocation.amount,
+      })),
+  );
+  const [allocationTouched, setAllocationTouched] = useState<
+    Record<string, Partial<Record<keyof AllocationErrors, boolean>>>
+  >({});
   const [touched, setTouched] = useState<Partial<Record<Field, boolean>>>({});
   const [submitted, setSubmitted] = useState(false);
   const categories = useQuery({
@@ -110,27 +143,58 @@ function TransactionEditor({
     queryFn: () => listAllProperties(workspaceId!),
     enabled: !!workspaceId,
   });
-  const complex =
-    !!existingRecord &&
-    (existingRecord.allocations.length !== 1 ||
-      existingRecord.allocationStatus !== "fully_allocated");
   const amount = toPennies(form.amount);
   const vat = form.vatAmount.trim() ? toPennies(form.vatAmount) : BigInt(0);
-  const existingAllocated = existingRecord
-    ? toPennies(existingRecord.allocatedAmount)
-    : BigInt(0);
+  const allocationErrors: AllocationErrors[] = allocationDraft.map(
+    (allocation) => {
+      const allocationAmount = toPennies(allocation.amount);
+      return {
+        ...(!allocationAmount || allocationAmount <= BigInt(0)
+          ? {
+              amount:
+                "Enter an allocation amount greater than zero with up to two decimal places.",
+            }
+          : {}),
+        ...(allocation.allocationType === "property" && !allocation.propertyId
+          ? { propertyId: "Choose a property." }
+          : {}),
+        ...(allocation.allocationType === "property" && !allocation.categoryId
+          ? { categoryId: "Choose a category." }
+          : {}),
+      };
+    },
+  );
+  const propertyAmount = allocationDraft.reduce(
+    (total, allocation) =>
+      total +
+      (allocation.allocationType === "property"
+        ? (toPennies(allocation.amount) ?? BigInt(0))
+        : BigInt(0)),
+    BigInt(0),
+  );
+  const personalAmount = allocationDraft.reduce(
+    (total, allocation) =>
+      total +
+      (allocation.allocationType === "personal"
+        ? (toPennies(allocation.amount) ?? BigInt(0))
+        : BigInt(0)),
+    BigInt(0),
+  );
+  const remaining =
+    amount === null ? null : amount - propertyAmount - personalAmount;
+  const totalError =
+    remaining !== null && remaining < BigInt(0)
+      ? "Allocations cannot exceed the transaction amount."
+      : workspace?.role === "restricted_access" &&
+          (allocationDraft.length === 0 || remaining !== BigInt(0))
+        ? "Allocate the full transaction amount to your assigned properties."
+        : undefined;
   const errors: Partial<Record<Field, string>> = {
     ...(!amount || amount <= BigInt(0) || amount > BigInt("999999999999999999")
       ? {
           amount:
             "Enter an amount greater than zero with up to two decimal places.",
         }
-      : {}),
-    ...(complex &&
-    amount !== null &&
-    existingAllocated !== null &&
-    amount < existingAllocated
-      ? { amount: "Amount cannot be less than the existing allocations." }
       : {}),
     ...(!validDate(form.transactionDate)
       ? { transactionDate: "Choose a valid transaction date." }
@@ -147,18 +211,44 @@ function TransactionEditor({
     ...(form.description.trim().length > 2000
       ? { description: "Use 2,000 characters or fewer." }
       : {}),
-    ...(!complex && !form.propertyId
+    ...(!splitMode && !form.propertyId
       ? { propertyId: "Choose a property." }
       : {}),
-    ...(!complex && !form.categoryId
+    ...(!splitMode && !form.categoryId
       ? { categoryId: "Choose a category." }
       : {}),
   };
-  const valid = Object.keys(errors).length === 0 && (!id || !!existingRecord);
+  const valid =
+    Object.keys(errors).length === 0 &&
+    (!splitMode ||
+      (!totalError &&
+        allocationErrors.every((row) => Object.keys(row).length === 0))) &&
+    (!id || !!existingRecord);
   const set = (field: Field, value: string) =>
     setForm((current) => ({ ...current, [field]: value }));
   const fieldError = (field: Field) =>
     touched[field] || submitted ? errors[field] : undefined;
+  const changeAllocation = (index: number, change: Partial<AllocationDraft>) =>
+    setAllocationDraft((current) =>
+      current.map((allocation, row) =>
+        row === index ? { ...allocation, ...change } : allocation,
+      ),
+    );
+  const startSplitting = () => {
+    if (!splitWasUsed) {
+      setAllocationDraft([
+        {
+          key: existingRecord?.allocations[0]?.id ?? "first",
+          allocationType: "property",
+          propertyId: form.propertyId,
+          categoryId: form.categoryId,
+          amount: form.amount,
+        },
+      ]);
+      setSplitWasUsed(true);
+    }
+    setSplitMode(true);
+  };
   const save = useMutation({
     mutationKey: ["workspace-write", workspaceId],
     mutationFn: async () => {
@@ -169,14 +259,22 @@ function TransactionEditor({
         supplierOrPayer: form.supplierOrPayer.trim() || null,
         vatAmount: form.vatAmount.trim() || null,
         description: form.description.trim() || null,
-        allocations: complex
-          ? existingRecord!.allocations.map((item) => ({
-              propertyId: item.propertyId,
-              categoryId: item.categoryId,
-              amount: item.amount,
+        allocations: splitMode
+          ? allocationDraft.map((allocation) => ({
+              allocationType: allocation.allocationType,
+              propertyId:
+                allocation.allocationType === "property"
+                  ? allocation.propertyId
+                  : null,
+              categoryId:
+                allocation.allocationType === "property"
+                  ? allocation.categoryId
+                  : null,
+              amount: allocation.amount.trim(),
             }))
           : [
               {
+                allocationType: "property",
                 propertyId: form.propertyId,
                 categoryId: form.categoryId,
                 amount: form.amount.trim(),
@@ -261,10 +359,24 @@ function TransactionEditor({
                   type="radio"
                   name="transactionType"
                   checked={form.transactionType === type}
-                  disabled={complex}
                   onChange={() => {
                     set("transactionType", type);
                     set("categoryId", "");
+                    setAllocationDraft((current) =>
+                      current.map((allocation) => ({
+                        ...allocation,
+                        allocationType:
+                          type === "income"
+                            ? "property"
+                            : allocation.allocationType,
+                        propertyId:
+                          type === "income" &&
+                          allocation.allocationType === "personal"
+                            ? ""
+                            : allocation.propertyId,
+                        categoryId: "",
+                      })),
+                    );
                   }}
                 />
                 {type === "income" ? "Income" : "Expense"}
@@ -281,17 +393,73 @@ function TransactionEditor({
             type: "date",
           })}
         </div>
-        {complex ? (
-          <p className="bg-app-subtle rounded-lg p-3 text-sm">
-            This transaction has{" "}
-            {existingRecord!.allocations.length === 0
-              ? "no allocations"
-              : "multiple or partial allocations"}
-            . Its existing allocations will be preserved when you save.
-            Allocation editing will be available in a later phase.
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold">Allocation</h2>
+          {splitMode ? (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setSplitMode(false)}
+            >
+              Use standard entry
+            </Button>
+          ) : (
+            <Button type="button" variant="ghost" onClick={startSplitting}>
+              Split transaction
+            </Button>
+          )}
+        </div>
+        {splitMode ? (
+          <AllocationEditor
+            rows={allocationDraft}
+            rowErrors={allocationErrors}
+            showErrors={(key, field) =>
+              !!(allocationTouched[key]?.[field] || submitted)
+            }
+            onTouched={(key, field) =>
+              setAllocationTouched((current) => ({
+                ...current,
+                [key]: { ...current[key], [field]: true },
+              }))
+            }
+            onChange={changeAllocation}
+            onAdd={() =>
+              setAllocationDraft((current) => [
+                ...current,
+                {
+                  key: crypto.randomUUID(),
+                  allocationType: "property",
+                  propertyId: "",
+                  categoryId: "",
+                  amount:
+                    remaining !== null && remaining > BigInt(0)
+                      ? penniesToDecimal(remaining)
+                      : "",
+                },
+              ])
+            }
+            onRemove={(index) =>
+              setAllocationDraft((current) =>
+                current.filter((_, row) => row !== index),
+              )
+            }
+            transactionType={form.transactionType}
+            categories={categories.data ?? []}
+            properties={properties.data?.properties ?? []}
+            transactionAmount={amount}
+            propertyAmount={propertyAmount}
+            personalAmount={personalAmount}
+            remaining={remaining}
+            totalError={totalError}
+          />
         ) : (
           <>
+            {splitWasUsed && (
+              <p className="text-app-secondary text-xs">
+                Your split draft is kept until you save. Saving a standard entry
+                replaces its allocations.
+              </p>
+            )}
             <div className="space-y-1.5">
               <label htmlFor="transaction-property" className="block">
                 <FormFieldLabel required>Property</FormFieldLabel>

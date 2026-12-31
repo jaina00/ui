@@ -16,3 +16,9 @@ export function formatMoney(value: string): string {
   const pence = (pennies % BigInt(100)).toString().padStart(2, "0");
   return `${negative ? "−" : ""}£${pounds}.${pence}`;
 }
+
+export function penniesToDecimal(value: bigint): string {
+  const negative = value < BigInt(0);
+  const absolute = negative ? -value : value;
+  return `${negative ? "-" : ""}${absolute / BigInt(100)}.${(absolute % BigInt(100)).toString().padStart(2, "0")}`;
+}

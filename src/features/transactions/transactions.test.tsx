@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CategorySelector } from "./category-selector";
 import { categoryColour, categoryPanelColour } from "./category-colours";
-import { formatMoney, toPennies } from "./money";
+import { formatMoney, penniesToDecimal, toPennies } from "./money";
 import type { TransactionCategory } from "./api";
 
 const parent = (
@@ -62,6 +62,8 @@ describe("money", () => {
     expect(toPennies("100.01")).toBe(BigInt(10001));
     expect(toPennies("0.001")).toBeNull();
     expect(formatMoney("-1234.50")).toBe("−£1,234.50");
+    expect(penniesToDecimal(BigInt(15001))).toBe("150.01");
+    expect(penniesToDecimal(BigInt(-50))).toBe("-0.50");
   });
 });
 

@@ -213,6 +213,7 @@ const record = {
   allocations: [
     {
       id: "allocation",
+      allocationType: "property",
       propertyId,
       propertyAddress: "1 High Street",
       categoryId,
@@ -418,7 +419,9 @@ test("transaction list and manual entry render and validate", async ({
     transactionType: "expense",
     amount: "100.01",
     supplierOrPayer: "Hardware shop",
-    allocations: [{ propertyId, categoryId, amount: "100.01" }],
+    allocations: [
+      { allocationType: "property", propertyId, categoryId, amount: "100.01" },
+    ],
   });
   await page.goto("/transactions");
   await page.getByRole("button", { name: "Transaction actions" }).click();
@@ -437,4 +440,220 @@ test("transaction list and manual entry render and validate", async ({
     .click();
   await expect(confirmation).toHaveCount(0);
   expect(deleted).toBe(true);
+});
+
+test("split expense keeps its draft, excludes personal fields, and edits allocations", async ({
+  page,
+}, testInfo) => {
+  await mockSession(page);
+  let created: unknown;
+  let updated: unknown;
+  const mixedRecord = {
+    ...record,
+    amount: "150.00",
+    allocatedAmount: "150.00",
+    allocations: [
+      { ...record.allocations[0], amount: "100.00" },
+      {
+        id: "personal-allocation",
+        allocationType: "personal",
+        propertyId: null,
+        propertyAddress: null,
+        categoryId: null,
+        categoryCode: null,
+        categoryName: null,
+        categoryParentCode: null,
+        categoryParentName: null,
+        amount: "50.00",
+      },
+    ],
+  };
+  await page.route("**/api/transactions", (route) => {
+    created = route.request().postDataJSON();
+    return route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ id: transactionId }),
+    });
+  });
+  await page.route(`**/api/transactions/${transactionId}`, (route) => {
+    if (route.request().method() === "PUT") {
+      updated = route.request().postDataJSON();
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(mixedRecord),
+    });
+  });
+  await page.goto("/transactions/new");
+  await page.locator("#amount").fill("150.00");
+  await page
+    .getByRole("textbox", { name: "Transaction date" })
+    .fill("2026-12-15");
+  await page.getByRole("button", { name: "Split transaction" }).click();
+  const allocationOne = page
+    .getByRole("heading", { name: "Allocation 1" })
+    .locator("../..");
+  await allocationOne
+    .getByRole("combobox", { name: "Property" })
+    .selectOption(propertyId);
+  await allocationOne
+    .getByRole("textbox", { name: "Allocation amount (GBP)" })
+    .fill("100.00");
+  await allocationOne.getByRole("button", { name: "Repairs" }).click();
+  await expect(
+    page.getByText("Remaining to allocate").locator(".."),
+  ).toContainText("£50.00");
+  await page.getByRole("button", { name: "Add allocation" }).click();
+  const allocationTwo = page
+    .getByRole("heading", { name: "Allocation 2" })
+    .locator("../..");
+  await expect(
+    allocationTwo.getByRole("textbox", { name: "Allocation amount (GBP)" }),
+  ).toHaveValue("50.00");
+  await allocationTwo
+    .getByRole("combobox", { name: "Allocation type" })
+    .selectOption("personal");
+  await expect(
+    allocationTwo.getByRole("combobox", { name: "Property" }),
+  ).toHaveCount(0);
+  await expect(
+    allocationTwo.getByText("Category", { exact: true }),
+  ).toHaveCount(0);
+  await allocationTwo
+    .getByRole("textbox", { name: "Allocation amount (GBP)" })
+    .fill("60.00");
+  await expect(
+    page.getByText("Allocations cannot exceed the transaction amount."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add transaction" }),
+  ).toBeDisabled();
+  await allocationTwo
+    .getByRole("textbox", { name: "Allocation amount (GBP)" })
+    .fill("50.00");
+  await expect(page.getByText("Fully allocated")).toBeVisible();
+  await page.getByRole("button", { name: "Use standard entry" }).click();
+  await expect(
+    page.getByText(/Your split draft is kept until you save/),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Split transaction" }).click();
+  await expect(
+    allocationTwo.getByRole("combobox", { name: "Allocation type" }),
+  ).toHaveValue("personal");
+  await page.screenshot({
+    path: testInfo.outputPath("split-personal-expense.png"),
+    fullPage: true,
+  });
+  await page.getByRole("button", { name: "Add transaction" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Transaction", exact: true }),
+  ).toBeVisible();
+  expect(created).toMatchObject({
+    amount: "150.00",
+    allocations: [
+      { allocationType: "property", propertyId, categoryId, amount: "100.00" },
+      {
+        allocationType: "personal",
+        propertyId: null,
+        categoryId: null,
+        amount: "50.00",
+      },
+    ],
+  });
+  await expect(page.locator("dt").getByText("Property expenses")).toBeVisible();
+  await expect(
+    page.locator("dd").getByText("Personal expense", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Edit" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Edit transaction" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Remove allocation 2" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  expect(updated).toMatchObject({
+    amount: "150.00",
+    allocations: [
+      { allocationType: "property", propertyId, categoryId, amount: "100.00" },
+    ],
+  });
+  await page.route("**/api/transactions?*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        transactions: [mixedRecord],
+        total: 1,
+        page: 1,
+        pageSize: 20,
+        summary: {
+          totalIncome: "0",
+          totalExpenses: "100.00",
+          netCashFlow: "-100.00",
+          needsReviewCount: 0,
+        },
+      }),
+    }),
+  );
+  await page.goto("/transactions");
+  await expect(page.getByRole("table").getByRole("row")).toHaveCount(2);
+  await expect(page.getByText("Personal portion")).toBeVisible();
+  await expect(page.getByText("Property expenses £100.00")).toBeVisible();
+  await expect(
+    page
+      .getByLabel("Transaction summary")
+      .getByText("£100.00", { exact: true }),
+  ).toBeVisible();
+});
+
+test("unallocated transaction can be allocated when editing", async ({
+  page,
+}) => {
+  await mockSession(page);
+  let updated: unknown;
+  const unallocated = {
+    ...record,
+    amount: "75.00",
+    allocatedAmount: "0",
+    allocationStatus: "unallocated",
+    allocations: [],
+  };
+  await page.route(`**/api/transactions/${transactionId}`, (route) => {
+    if (route.request().method() === "PUT") {
+      updated = route.request().postDataJSON();
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(unallocated),
+    });
+  });
+  await page.goto(`/transactions/${transactionId}?edit=1`);
+  await expect(
+    page.getByRole("heading", { name: "Edit transaction" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Allocation 1" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("button", { name: "Add allocation" }).click();
+  const allocation = page
+    .getByRole("heading", { name: "Allocation 1" })
+    .locator("../..");
+  await expect(
+    allocation.getByRole("textbox", { name: "Allocation amount (GBP)" }),
+  ).toHaveValue("75.00");
+  await allocation
+    .getByRole("combobox", { name: "Property" })
+    .selectOption(propertyId);
+  await allocation.getByRole("button", { name: "Repairs" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+  expect(updated).toMatchObject({
+    amount: "75.00",
+    allocations: [
+      { allocationType: "property", propertyId, categoryId, amount: "75.00" },
+    ],
+  });
 });

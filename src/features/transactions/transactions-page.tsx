@@ -20,7 +20,7 @@ import {
   type TransactionFilters,
   type TransactionRecord,
 } from "./api";
-import { formatMoney } from "./money";
+import { formatMoney, penniesToDecimal, toPennies } from "./money";
 
 type Tab = "all" | "income" | "expense" | "review";
 const tabs: { id: Tab; label: string }[] = [
@@ -354,14 +354,31 @@ function TransactionRow({
   onDelete: () => void;
 }) {
   const first = record.allocations[0];
+  const personal = record.allocations.some(
+    (item) => item.allocationType === "personal",
+  );
+  const propertyAllocations = record.allocations.filter(
+    (item) => item.allocationType === "property",
+  );
+  const propertyAddresses = [
+    ...new Set(
+      propertyAllocations.map((item) => item.propertyAddress).filter(Boolean),
+    ),
+  ];
+  const propertyAmount = propertyAllocations.reduce(
+    (sum, item) => sum + (toPennies(item.amount) ?? BigInt(0)),
+    BigInt(0),
+  );
   const category =
     record.allocations.length === 0
       ? "Unallocated"
       : record.allocations.length > 1
-        ? "Multiple categories"
-        : first.categoryParentName;
+        ? "Split transaction"
+        : first.allocationType === "personal"
+          ? "Personal expense"
+          : first.categoryParentName;
   const subcategory =
-    record.allocations.length === 1
+    record.allocations.length === 1 && first.allocationType === "property"
       ? first.categoryName
       : record.allocationStatus === "partially_allocated"
         ? "Partially allocated"
@@ -369,9 +386,9 @@ function TransactionRow({
   const property =
     record.allocations.length === 0
       ? "Not assigned"
-      : new Set(record.allocations.map((item) => item.propertyId)).size > 1
+      : propertyAddresses.length > 1
         ? "Multiple properties"
-        : first.propertyAddress;
+        : (propertyAddresses[0] ?? "Personal");
   const date = new Date(
     `${record.transactionDate}T12:00:00Z`,
   ).toLocaleDateString("en-GB", {
@@ -395,11 +412,16 @@ function TransactionRow({
             {record.description}
           </p>
         )}
+        {record.allocations.length > 1 && (
+          <p className="text-app-secondary mt-1 text-xs">
+            Split · {record.allocations.length} allocations
+          </p>
+        )}
       </td>
       <td className="px-4 py-3">
         <span
-          className="inline-block rounded-md border px-2 py-0.5 text-xs"
-          style={categoryColour(first?.categoryParentCode || "")}
+          className={`inline-block rounded-md border px-2 py-0.5 text-xs ${first?.allocationType === "personal" ? "text-app-secondary" : ""}`}
+          style={categoryColour(first?.categoryParentCode ?? "")}
         >
           {category}
         </span>
@@ -407,14 +429,26 @@ function TransactionRow({
           <p className="text-app-secondary mt-1 text-xs">{subcategory}</p>
         )}
       </td>
-      <td className="max-w-48 truncate px-4 py-3" title={property}>
-        {property}
+      <td className="max-w-48 px-4 py-3" title={property}>
+        <span
+          className={`block truncate ${personal && propertyAllocations.length === 0 ? "text-app-secondary" : ""}`}
+        >
+          {property}
+        </span>
+        {personal && propertyAllocations.length > 0 && (
+          <span className="text-app-secondary text-xs">Personal portion</span>
+        )}
       </td>
       <td
         className={`px-4 py-3 text-right font-medium tabular-nums ${record.transactionType === "income" ? "text-green-700" : ""}`}
       >
         {record.transactionType === "income" ? "" : "−"}
         {formatMoney(record.amount)}
+        {personal && record.transactionType === "expense" && (
+          <p className="text-app-secondary mt-1 text-xs font-normal">
+            Property expenses {formatMoney(penniesToDecimal(propertyAmount))}
+          </p>
+        )}
       </td>
       <td className="px-4 py-3 text-right">
         <Popover.Root>

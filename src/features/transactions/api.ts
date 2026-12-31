@@ -22,13 +22,14 @@ export type TransactionCategory = {
 
 export type Allocation = {
   id: string;
-  propertyId: string;
-  propertyAddress: string;
-  categoryId: string;
-  categoryCode: string;
-  categoryName: string;
-  categoryParentCode: string;
-  categoryParentName: string;
+  allocationType: "property" | "personal";
+  propertyId: string | null;
+  propertyAddress: string | null;
+  categoryId: string | null;
+  categoryCode: string | null;
+  categoryName: string | null;
+  categoryParentCode: string | null;
+  categoryParentName: string | null;
   amount: string;
 };
 
@@ -54,7 +55,12 @@ export type TransactionInput = {
   supplierOrPayer: string | null;
   description: string | null;
   vatAmount: string | null;
-  allocations: { propertyId: string; categoryId: string; amount: string }[];
+  allocations: {
+    allocationType: "property" | "personal";
+    propertyId: string | null;
+    categoryId: string | null;
+    amount: string;
+  }[];
 };
 
 export type TransactionFilters = {
