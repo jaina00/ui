@@ -9,6 +9,7 @@ import {
   CircleHelp,
   Home,
   LogOut,
+  ReceiptText,
   Settings2,
   X,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import {
   activeNavigationGroup,
   homeNavigation,
   navigationGroups,
+  transactionsNavigation,
   userDisplayName,
 } from "./navigation";
 
@@ -77,6 +79,7 @@ export function SidebarNavigation({
     ? accountInitials(`${user.first_name} ${user.last_name}`)
     : "A";
   const homeActive = pathname === homeNavigation.href;
+  const transactionsActive = pathname.startsWith("/transactions");
 
   return (
     <>
@@ -128,6 +131,18 @@ export function SidebarNavigation({
               className="size-[18px] shrink-0 stroke-[1.7]"
             />
             Home
+          </Link>
+          <Link
+            href={transactionsNavigation.href}
+            aria-current={transactionsActive ? "page" : undefined}
+            className={`${itemClass} ${transactionsActive ? activeClass : idleClass}`}
+            onClick={onClose}
+          >
+            <ReceiptText
+              aria-hidden="true"
+              className="size-[18px] shrink-0 stroke-[1.7]"
+            />
+            Transactions
           </Link>
           {navigationGroups.map((group) => {
             const selected = expanded === group.label;

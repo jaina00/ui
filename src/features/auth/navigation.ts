@@ -56,7 +56,6 @@ export const navigationGroups: readonly NavigationGroup[] = [
     label: "Bookkeeping",
     icon: ReceiptText,
     items: [
-      { label: "Transactions" },
       { label: "Income" },
       { label: "Expenses" },
       { label: "Bank accounts" },
@@ -107,8 +106,15 @@ export const homeNavigation = {
   href: "/home",
   icon: Home,
 } as const;
+export const transactionsNavigation = {
+  label: "Transactions",
+  href: "/transactions",
+  icon: ReceiptText,
+} as const;
 export const pageNames: Record<string, readonly string[]> = {
   "/home": ["Home"],
+  "/transactions": ["Transactions"],
+  "/transactions/new": ["Transactions", "Add transaction"],
   "/dashboard": ["Tax", "MTD for Income Tax"],
   "/hmrc/obligations": ["Tax", "Returns"],
   "/properties/portfolio": ["Properties", "Portfolio"],
